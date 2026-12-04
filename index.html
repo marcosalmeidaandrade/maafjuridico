@@ -87,6 +87,8 @@
       width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
       background: var(--surface); color: var(--text); font-size: 0.88rem; outline: none;
     }
+    textarea { resize: vertical; }
+    .nota-interna-textarea { min-height: 140px; line-height: 1.5; }
     input:focus, select:focus, textarea:focus { border-color: var(--accent); }
     label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; }
 
@@ -683,8 +685,17 @@
           <textarea id="andamento-cliente-txt" rows="2" placeholder="Ex: Processo concluso para sentença do juiz." required></textarea>
         </div>
         <div class="mb-2">
-          <label>Nota Técnica Interna (apenas equipe)</label>
-          <input type="text" id="andamento-interno-txt" placeholder="Ex: Aguardar publicação no DJe para contrarrazões." />
+          <div class="flex justify-between items-center">
+            <label style="margin-bottom: 0;">Nota Técnica Interna (apenas equipe)</label>
+            <span class="text-xs text-muted" id="contador-nota-interna">0 caracteres (sem limite)</span>
+          </div>
+          <textarea
+            id="andamento-interno-txt"
+            class="nota-interna-textarea mt-1"
+            rows="6"
+            placeholder="Registre análise jurídica detalhada, fundamentos, estratégia processual, prazos, observações de audiência e orientações internas sem limite de caracteres..."
+            oninput="atualizarContadorNotaInterna()"
+          ></textarea>
         </div>
         <button type="submit" class="btn-primary btn-sm">+ Registrar Movimentação</button>
       </form>
@@ -1022,6 +1033,14 @@
       const tipo = adv.tipoOab && adv.tipoOab !== 'Principal' ? ` (${adv.tipoOab})` : '';
       return `OAB/${adv.uf || ''} ${adv.oab || ''}${tipo}`.trim();
     }
+
+    window.atualizarContadorNotaInterna = () => {
+      const txt = document.getElementById('andamento-interno-txt')?.value || '';
+      const el = document.getElementById('contador-nota-interna');
+      if (el) {
+        el.textContent = `${txt.length} ${txt.length === 1 ? 'caractere' : 'caracteres'} (sem limite)`;
+      }
+    };
 
     async function registrarLog(acao, entidade, detalhes) {
       try {
@@ -1553,6 +1572,7 @@
       openModal('modal-andamento');
       document.getElementById('andamento-proc-id').value = p.id;
       document.getElementById('andamento-titulo').textContent = `Movimentações • ${p.numeroCnj}`;
+      atualizarContadorNotaInterna();
 
       const selectAdv = document.getElementById('andamento-advogado');
       if (p.advogadoId && Array.from(selectAdv.options).some(o => o.value === p.advogadoId)) {
@@ -1566,7 +1586,7 @@
             ${a.data} • <strong>Advogado:</strong> ${a.advogadoNome || a.autor || '-'} ${a.advogadoOab ? '(' + a.advogadoOab + ')' : ''}
           </div>
           <div class="text-sm font-bold">${a.descricaoCliente}</div>
-          ${a.notaInterna ? `<div class="text-xs text-muted">🔒 Interno: ${a.notaInterna}</div>` : ''}
+          ${a.notaInterna ? `<div class="text-xs text-muted" style="white-space: pre-wrap;">🔒 Interno: ${a.notaInterna}</div>` : ''}
         </div>
       `).join('') || '<p class="text-xs text-muted">Nenhuma movimentação registrada ainda.</p>';
     };
@@ -1591,13 +1611,14 @@
         advogadoNome: adv.nome,
         advogadoOab: advOabFormatada,
         descricaoCliente: document.getElementById('andamento-cliente-txt').value.trim(),
-        notaInterna: document.getElementById('andamento-interno-txt').value.trim(),
+        notaInterna: document.getElementById('andamento-interno-txt').value,
         autor: adv.nome
       };
       const atualizados = [...(p.andamentos || []), novo];
       await updateDoc(doc(db, 'processos', procId), { andamentos: atualizados });
       await registrarLog('Movimentação', 'Processo', `${p.numeroCnj} • Advogado: ${adv.nome} (${advOabFormatada}) — ${novo.descricaoCliente}`);
       e.target.reset();
+      atualizarContadorNotaInterna();
       closeModal('modal-andamento');
       showToast('Movimentação registrada com vínculo do advogado!');
     });

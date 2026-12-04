@@ -218,6 +218,10 @@
       content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--accent);
       position: absolute; left: -5.5px; top: 4px;
     }
+
+    .validation-hint { font-size: 0.72rem; margin-top: 3px; }
+    .validation-ok { color: var(--success); }
+    .validation-err { color: var(--danger); }
   </style>
 </head>
 <body>
@@ -478,18 +482,23 @@
           </div>
           <div>
             <label>Nome Completo / Razão Social *</label>
-            <input type="text" id="cli-nome" required />
+            <input type="text" id="cli-nome" oninput="verificarConflitoCliente()" required />
           </div>
         </div>
         <div class="grid-2 mt-1">
           <div>
             <label>CPF / CNPJ *</label>
-            <input type="text" id="cli-doc" placeholder="000.000.000-00" maxlength="18" oninput="aplicarMascaraCpfCnpj()" required />
+            <input type="text" id="cli-doc" placeholder="000.000.000-00" maxlength="18" oninput="aplicarMascaraCpfCnpj(); verificarConflitoCliente();" required />
+            <div id="cli-doc-status" class="validation-hint"></div>
           </div>
           <div>
             <label>RG / Inscrição</label>
             <input type="text" id="cli-rg" />
           </div>
+        </div>
+        <div id="cli-conflito-alerta" class="card mt-1 hidden" style="background: var(--warning-bg); border-color: var(--warning); padding: 10px;">
+          <div class="text-xs font-bold" style="color: var(--warning);">⚠️ Possível Conflito de Interesses Identificado</div>
+          <div id="cli-conflito-texto" class="text-xs mt-1"></div>
         </div>
         <div class="grid-2 mt-1">
           <div>
@@ -554,6 +563,7 @@
           <div>
             <label>CPF *</label>
             <input type="text" id="adv-cpf" placeholder="000.000.000-00" maxlength="14" oninput="aplicarMascaraCpfAdv()" required />
+            <div id="adv-cpf-status" class="validation-hint"></div>
           </div>
         </div>
         <div class="grid-3 mt-1">
@@ -630,11 +640,12 @@
         <div class="grid-2">
           <div>
             <label>Número CNJ *</label>
-            <input type="text" id="proc-cnj" placeholder="0000000-00.0000.0.00.0000" maxlength="25" oninput="aplicarMascaraCnj()" required />
+            <input type="text" id="proc-cnj" placeholder="0000000-00.0000.0.00.0000" maxlength="25" oninput="aplicarMascaraCnj(); verificarConflitoProcesso();" required />
+            <div id="proc-cnj-status" class="validation-hint"></div>
           </div>
           <div>
             <label>Cliente Vinculado *</label>
-            <select id="proc-cliente" required></select>
+            <select id="proc-cliente" onchange="verificarConflitoProcesso()" required></select>
           </div>
         </div>
         <div class="mt-1">
@@ -655,7 +666,7 @@
           </div>
           <div>
             <label>Polo do Cliente</label>
-            <select id="proc-polo">
+            <select id="proc-polo" onchange="verificarConflitoProcesso()">
               <option value="Autor">Autor / Requerente</option>
               <option value="Réu">Réu / Requerido</option>
             </select>
@@ -684,12 +695,16 @@
         <div class="grid-2 mt-1">
           <div>
             <label>Parte Contrária</label>
-            <input type="text" id="proc-contraria" />
+            <input type="text" id="proc-contraria" oninput="verificarConflitoProcesso()" />
           </div>
           <div>
             <label>Link Direto no Tribunal (PJe / e-SAJ)</label>
             <input type="url" id="proc-link" placeholder="https://..." />
           </div>
+        </div>
+        <div id="proc-conflito-alerta" class="card mt-1 hidden" style="background: var(--warning-bg); border-color: var(--warning); padding: 10px;">
+          <div class="text-xs font-bold" style="color: var(--warning);">⚠️ Possível Conflito de Interesses Identificado</div>
+          <div id="proc-conflito-texto" class="text-xs mt-1"></div>
         </div>
         <div class="flex justify-between mt-3">
           <button type="button" class="btn-secondary" onclick="closeModal('modal-processo')">Cancelar</button>
@@ -1013,6 +1028,204 @@
       filtroAgenda: 'todos'
     };
 
+    // VALIDAÇÕES JURÍDICAS (CPF, CNPJ, CNJ E CONFLITO DE INTERESSES)
+    function validarCpfDigitos(cpfStr) {
+      const n = (cpfStr || '').replace(/\D/g, '');
+      if (n.length !== 11 || /^(\d)\1{10}$/.test(n)) return false;
+      let soma = 0;
+      for (let i = 0; i < 9; i++) soma += Number(n[i]) * (10 - i);
+      let d1 = (soma * 10) % 11;
+      if (d1 === 10) d1 = 0;
+      if (d1 !== Number(n[9])) return false;
+
+      soma = 0;
+      for (let i = 0; i < 10; i++) soma += Number(n[i]) * (11 - i);
+      let d2 = (soma * 10) % 11;
+      if (d2 === 10) d2 = 0;
+      return d2 === Number(n[10]);
+    }
+
+    function validarCnpjDigitos(cnpjStr) {
+      const n = (cnpjStr || '').replace(/\D/g, '');
+      if (n.length !== 14 || /^(\d)\1{13}$/.test(n)) return false;
+      const calc = (base, pesos) => {
+        const soma = base.split('').reduce((acc, dig, idx) => acc + Number(dig) * pesos[idx], 0);
+        const resto = soma % 11;
+        return resto < 2 ? 0 : 11 - resto;
+      };
+      const p1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+      const p2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+      const d1 = calc(n.slice(0, 12), p1);
+      if (d1 !== Number(n[12])) return false;
+      const d2 = calc(n.slice(0, 13), p2);
+      return d2 === Number(n[13]);
+    }
+
+    function validarCpfOuCnpj(docStr, tipoPessoa = null) {
+      const digitos = (docStr || '').replace(/\D/g, '');
+      if (tipoPessoa === 'PF') return validarCpfDigitos(digitos);
+      if (tipoPessoa === 'PJ') return validarCnpjDigitos(digitos);
+      if (digitos.length === 11) return validarCpfDigitos(digitos);
+      if (digitos.length === 14) return validarCnpjDigitos(digitos);
+      return false;
+    }
+
+    // Padrão CNJ: NNNNNNN-DD.AAAA.J.TR.OOOO (20 dígitos)
+    // DD = 98 - ((NNNNNNN * 10000000000000 + AAAA * 100000000 + J * 10000000 + TR * 100000 + OOOO * 100) % 97)
+    function validarNumeroCnj(cnjStr) {
+      const d = (cnjStr || '').replace(/\D/g, '');
+      if (d.length !== 20) return false;
+      const nnnnnnn = BigInt(d.slice(0, 7));
+      const ddInformado = Number(d.slice(7, 9));
+      const aaaa = BigInt(d.slice(9, 13));
+      const j = BigInt(d.slice(13, 14));
+      const tr = BigInt(d.slice(14, 16));
+      const oooo = BigInt(d.slice(16, 20));
+
+      const baseSemDv =
+        nnnnnnn * 10000000000000n +
+        aaaa * 100000000n +
+        j * 10000000n +
+        tr * 100000n +
+        oooo * 100n;
+
+      const ddCalculado = 98 - Number(baseSemDv % 97n);
+      return ddInformado === ddCalculado;
+    }
+
+    function normalizarNome(txt) {
+      return (txt || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    }
+
+    function detectarConflitoCliente({ idAtual = '', nome = '', cpfCnpj = '' }) {
+      const alertas = [];
+      const docLimpo = (cpfCnpj || '').replace(/\D/g, '');
+      const nomeNorm = normalizarNome(nome);
+
+      if (docLimpo) {
+        const duplicado = state.clientes.find(c => c.id !== idAtual && (c.cpfCnpj || '').replace(/\D/g, '') === docLimpo);
+        if (duplicado) {
+          alertas.push(`CPF/CNPJ já cadastrado no cliente "${duplicado.nomeRazao}" (${duplicado.ativo === false ? 'Inativo' : 'Ativo'}).`);
+        }
+      }
+
+      if (nomeNorm.length >= 4) {
+        const comoParteContraria = state.processos.filter(p => normalizarNome(p.parteContraria) === nomeNorm);
+        if (comoParteContraria.length > 0) {
+          const exemplos = comoParteContraria.slice(0, 2).map(p => `${p.numeroCnj} (Cliente: ${p.clienteNome})`).join('; ');
+          alertas.push(`Nome consta como PARTE CONTRÁRIA em ${comoParteContraria.length} processo(s): ${exemplos}.`);
+        }
+      }
+
+      return alertas;
+    }
+
+    function detectarConflitoProcesso({ clienteId = '', parteContraria = '', cnj = '' }) {
+      const alertas = [];
+      const cli = state.clientes.find(c => c.id === clienteId);
+      const nomeCliNorm = normalizarNome(cli?.nomeRazao || '');
+      const docCliLimpo = (cli?.cpfCnpj || '').replace(/\D/g, '');
+      const parteNorm = normalizarNome(parteContraria);
+      const cnjLimpo = (cnj || '').replace(/\D/g, '');
+
+      if (cnjLimpo.length === 20) {
+        const mesmoCnj = state.processos.find(p => (p.numeroCnj || '').replace(/\D/g, '') === cnjLimpo);
+        if (mesmoCnj) {
+          alertas.push(`Já existe processo cadastrado com o CNJ ${mesmoCnj.numeroCnj} (Cliente: ${mesmoCnj.clienteNome}).`);
+        }
+      }
+
+      if (parteNorm.length >= 4) {
+        const parteEhCliente = state.clientes.find(c => normalizarNome(c.nomeRazao) === parteNorm);
+        if (parteEhCliente) {
+          alertas.push(`A parte contrária "${parteContraria}" já é cliente cadastrado do escritório (${parteEhCliente.nomeRazao}).`);
+        }
+
+        const parteAtuaComoClienteEmOutroProc = state.processos.filter(p => normalizarNome(p.clienteNome) === parteNorm);
+        if (parteAtuaComoClienteEmOutroProc.length > 0) {
+          alertas.push(`A parte contrária "${parteContraria}" figura como CLIENTE em outro(s) processo(s) do escritório (${parteAtuaComoClienteEmOutroProc[0].numeroCnj}).`);
+        }
+      }
+
+      if (nomeCliNorm.length >= 4) {
+        const clienteEhParteContrariaEmOutro = state.processos.filter(p =>
+          normalizarNome(p.parteContraria) === nomeCliNorm ||
+          (docCliLimpo && (p.parteContrariaCpfCnpj || '').replace(/\D/g, '') === docCliLimpo)
+        );
+        if (clienteEhParteContrariaEmOutro.length > 0) {
+          alertas.push(`O cliente selecionado já consta como PARTE CONTRÁRIA no processo ${clienteEhParteContrariaEmOutro[0].numeroCnj}.`);
+        }
+      }
+
+      return alertas;
+    }
+
+    window.verificarConflitoCliente = () => {
+      const idAtual = document.getElementById('cli-edit-id')?.value || '';
+      const nome = document.getElementById('cli-nome')?.value || '';
+      const docVal = document.getElementById('cli-doc')?.value || '';
+      const tipo = document.getElementById('cli-tipo')?.value || 'PF';
+
+      const statusDocEl = document.getElementById('cli-doc-status');
+      const digitos = docVal.replace(/\D/g, '');
+      if (statusDocEl) {
+        if (!digitos) {
+          statusDocEl.textContent = '';
+          statusDocEl.className = 'validation-hint';
+        } else if (validarCpfOuCnpj(docVal, tipo)) {
+          statusDocEl.textContent = `✓ ${tipo === 'PJ' ? 'CNPJ' : 'CPF'} válido`;
+          statusDocEl.className = 'validation-hint validation-ok';
+        } else {
+          statusDocEl.textContent = `✕ ${tipo === 'PJ' ? 'CNPJ' : 'CPF'} inválido (verifique os dígitos)`;
+          statusDocEl.className = 'validation-hint validation-err';
+        }
+      }
+
+      const alertas = detectarConflitoCliente({ idAtual, nome, cpfCnpj: docVal });
+      const box = document.getElementById('cli-conflito-alerta');
+      const txt = document.getElementById('cli-conflito-texto');
+      if (alertas.length > 0) {
+        txt.innerHTML = alertas.map(a => `• ${a}`).join('<br>');
+        box.classList.remove('hidden');
+      } else {
+        box.classList.add('hidden');
+      }
+    };
+
+    window.verificarConflitoProcesso = () => {
+      const cnj = document.getElementById('proc-cnj')?.value || '';
+      const clienteId = document.getElementById('proc-cliente')?.value || '';
+      const parteContraria = document.getElementById('proc-contraria')?.value || '';
+
+      const statusCnjEl = document.getElementById('proc-cnj-status');
+      const digitosCnj = cnj.replace(/\D/g, '');
+      if (statusCnjEl) {
+        if (!digitosCnj) {
+          statusCnjEl.textContent = '';
+          statusCnjEl.className = 'validation-hint';
+        } else if (digitosCnj.length < 20) {
+          statusCnjEl.textContent = `CNJ incompleto (${digitosCnj.length}/20 dígitos)`;
+          statusCnjEl.className = 'validation-hint text-muted';
+        } else if (validarNumeroCnj(cnj)) {
+          statusCnjEl.textContent = '✓ Dígito verificador CNJ válido';
+          statusCnjEl.className = 'validation-hint validation-ok';
+        } else {
+          statusCnjEl.textContent = '✕ Dígito verificador CNJ inválido (confira o número)';
+          statusCnjEl.className = 'validation-hint validation-err';
+        }
+      }
+
+      const alertas = detectarConflitoProcesso({ clienteId, parteContraria, cnj });
+      const box = document.getElementById('proc-conflito-alerta');
+      const txt = document.getElementById('proc-conflito-texto');
+      if (alertas.length > 0) {
+        txt.innerHTML = alertas.map(a => `• ${a}`).join('<br>');
+        box.classList.remove('hidden');
+      } else {
+        box.classList.add('hidden');
+      }
+    };
+
     // MÁSCARAS EM TEMPO REAL
     function formatCpfValue(raw) {
       let v = (raw || '').replace(/\D/g, '').slice(0, 11);
@@ -1069,6 +1282,19 @@
     window.aplicarMascaraCpfAdv = () => {
       const input = document.getElementById('adv-cpf');
       input.value = formatCpfValue(input.value);
+      const st = document.getElementById('adv-cpf-status');
+      const dig = input.value.replace(/\D/g, '');
+      if (!st) return;
+      if (!dig) {
+        st.textContent = '';
+        st.className = 'validation-hint';
+      } else if (validarCpfDigitos(dig)) {
+        st.textContent = '✓ CPF válido';
+        st.className = 'validation-hint validation-ok';
+      } else {
+        st.textContent = '✕ CPF inválido';
+        st.className = 'validation-hint validation-err';
+      }
     };
 
     window.aplicarMascaraTelAdv = () => {
@@ -1309,6 +1535,7 @@
     window.abrirNovoAdvogado = () => {
       document.getElementById('form-advogado').reset();
       document.getElementById('adv-edit-id').value = '';
+      document.getElementById('adv-cpf-status').textContent = '';
       document.getElementById('adv-ativo').value = 'true';
       document.getElementById('adv-uf').value = 'RJ';
       document.getElementById('adv-tipo-oab').value = 'Principal';
@@ -1323,6 +1550,7 @@
       document.getElementById('adv-edit-id').value = a.id;
       document.getElementById('adv-nome').value = a.nome || '';
       document.getElementById('adv-cpf').value = a.cpf || '';
+      aplicarMascaraCpfAdv();
       document.getElementById('adv-oab').value = a.oab || '';
       document.getElementById('adv-uf').value = a.uf || 'RJ';
       document.getElementById('adv-tipo-oab').value = a.tipoOab || 'Principal';
@@ -1351,10 +1579,16 @@
 
     document.getElementById('form-advogado').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const cpfVal = document.getElementById('adv-cpf').value.trim();
+      if (!validarCpfDigitos(cpfVal)) {
+        showToast('CPF do advogado inválido. Confira os números.');
+        return;
+      }
+
       const editId = document.getElementById('adv-edit-id').value;
       const payload = {
         nome: document.getElementById('adv-nome').value.trim(),
-        cpf: document.getElementById('adv-cpf').value.trim(),
+        cpf: cpfVal,
         oab: document.getElementById('adv-oab').value.trim(),
         uf: document.getElementById('adv-uf').value,
         tipoOab: document.getElementById('adv-tipo-oab').value,
@@ -1377,6 +1611,7 @@
 
       e.target.reset();
       document.getElementById('adv-edit-id').value = '';
+      document.getElementById('adv-cpf-status').textContent = '';
       closeModal('modal-advogado');
     });
 
@@ -1429,6 +1664,8 @@
       document.getElementById('form-cliente').reset();
       document.getElementById('cli-edit-id').value = '';
       document.getElementById('cli-ativo').value = 'true';
+      document.getElementById('cli-doc-status').textContent = '';
+      document.getElementById('cli-conflito-alerta').classList.add('hidden');
       document.getElementById('modal-cliente-titulo').textContent = 'Cadastro de Cliente (CRM)';
       document.getElementById('btn-salvar-cliente').textContent = 'Salvar Cliente';
       openModal('modal-cliente');
@@ -1454,6 +1691,7 @@
       document.getElementById('modal-cliente-titulo').textContent = `Editar Cliente • ${c.nomeRazao}`;
       document.getElementById('btn-salvar-cliente').textContent = 'Salvar Alterações';
       openModal('modal-cliente');
+      verificarConflitoCliente();
     };
 
     function descreverAlteracoesCliente(anterior, novo) {
@@ -1499,11 +1737,19 @@
     document.getElementById('form-cliente').addEventListener('submit', async (e) => {
       e.preventDefault();
       const editId = document.getElementById('cli-edit-id').value;
+      const tipoPessoa = document.getElementById('cli-tipo').value;
+      const cpfCnpj = document.getElementById('cli-doc').value.trim();
+
+      if (!validarCpfOuCnpj(cpfCnpj, tipoPessoa)) {
+        showToast(`${tipoPessoa === 'PJ' ? 'CNPJ' : 'CPF'} inválido. Verifique o documento antes de salvar.`);
+        return;
+      }
+
       const payload = {
-        tipoPessoa: document.getElementById('cli-tipo').value,
+        tipoPessoa,
         ativo: document.getElementById('cli-ativo').value === 'true',
         nomeRazao: document.getElementById('cli-nome').value.trim(),
-        cpfCnpj: document.getElementById('cli-doc').value.trim(),
+        cpfCnpj,
         rg: document.getElementById('cli-rg').value.trim(),
         estadoCivil: document.getElementById('cli-estado-civil').value.trim(),
         profissao: document.getElementById('cli-profissao').value.trim(),
@@ -1514,6 +1760,15 @@
         docUrl: document.getElementById('cli-doc-url').value.trim(),
         observacoes: document.getElementById('cli-obs').value.trim()
       };
+
+      const conflitos = detectarConflitoCliente({ idAtual: editId, nome: payload.nomeRazao, cpfCnpj: payload.cpfCnpj });
+      if (conflitos.length > 0) {
+        const prosseguir = confirm(
+          `ALERTA DE CONFLITO / DUPLICIDADE:\n\n${conflitos.join('\n')}\n\nDeseja prosseguir mesmo assim?`
+        );
+        if (!prosseguir) return;
+        await registrarLog('Alerta Conflito', 'Cliente', `${payload.nomeRazao} — ${conflitos.join(' | ')}`);
+      }
 
       if (editId) {
         const anterior = state.clientes.find(c => c.id === editId) || {};
@@ -1535,6 +1790,8 @@
 
       e.target.reset();
       document.getElementById('cli-edit-id').value = '';
+      document.getElementById('cli-doc-status').textContent = '';
+      document.getElementById('cli-conflito-alerta').classList.add('hidden');
       closeModal('modal-cliente');
     });
 
@@ -1620,7 +1877,7 @@
       }).join('') || '<p class="text-sm text-muted">Nenhum cliente encontrado.</p>';
     };
 
-    // PROCESSOS (COM ADVOGADO OBRIGATÓRIO)
+    // PROCESSOS (COM ADVOGADO OBRIGATÓRIO + VALIDAÇÃO CNJ + CONFLITO DE INTERESSES)
     window.abrirNovoProcesso = () => {
       const advogadosAtivos = state.advogados.filter(a => a.ativo !== false);
       if (!advogadosAtivos.length) {
@@ -1629,11 +1886,19 @@
         return;
       }
       document.getElementById('form-processo').reset();
+      document.getElementById('proc-cnj-status').textContent = '';
+      document.getElementById('proc-conflito-alerta').classList.add('hidden');
       openModal('modal-processo');
     };
 
     document.getElementById('form-processo').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const numeroCnj = document.getElementById('proc-cnj').value.trim();
+      if (!validarNumeroCnj(numeroCnj)) {
+        showToast('Número CNJ inválido (verifique os 20 dígitos e o dígito verificador).');
+        return;
+      }
+
       const cliId = document.getElementById('proc-cliente').value;
       const cli = state.clientes.find(c => c.id === cliId);
       const advId = document.getElementById('proc-advogado').value;
@@ -1644,9 +1909,19 @@
         return;
       }
 
+      const parteContraria = document.getElementById('proc-contraria').value.trim();
+      const conflitos = detectarConflitoProcesso({ clienteId: cliId, parteContraria, cnj: numeroCnj });
+      if (conflitos.length > 0) {
+        const prosseguir = confirm(
+          `ALERTA DE CONFLITO / DUPLICIDADE:\n\n${conflitos.join('\n')}\n\nDeseja cadastrar o processo mesmo assim?`
+        );
+        if (!prosseguir) return;
+        await registrarLog('Alerta Conflito', 'Processo', `${numeroCnj} — ${conflitos.join(' | ')}`);
+      }
+
       const advOabFormatada = formatOabLabel(adv);
       const payload = {
-        numeroCnj: document.getElementById('proc-cnj').value.trim(),
+        numeroCnj,
         clienteId: cliId,
         clienteNome: cli ? cli.nomeRazao : 'Cliente',
         advogadoId: adv.id,
@@ -1657,7 +1932,8 @@
         status: document.getElementById('proc-status').value,
         vara: document.getElementById('proc-vara').value.trim(),
         valorCausa: Number(document.getElementById('proc-valor').value || 0),
-        parteContraria: document.getElementById('proc-contraria').value.trim(),
+        parteContraria,
+        parteContrariaCpfCnpj: '',
         linkTribunal: document.getElementById('proc-link').value.trim(),
         andamentos: [],
         criadoEm: serverTimestamp()
@@ -1665,6 +1941,8 @@
       await addDoc(collection(db, 'processos'), payload);
       await registrarLog('Cadastro', 'Processo', `${payload.numeroCnj} • Advogado: ${adv.nome} (${advOabFormatada})`);
       e.target.reset();
+      document.getElementById('proc-cnj-status').textContent = '';
+      document.getElementById('proc-conflito-alerta').classList.add('hidden');
       closeModal('modal-processo');
       showToast('Processo cadastrado e vinculado ao advogado!');
     });

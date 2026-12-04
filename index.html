@@ -359,8 +359,17 @@
           <h2 style="font-size: 1.1rem;">Gestão de Processos</h2>
           <button class="btn-primary btn-sm" onclick="abrirNovoProcesso()">+ Novo Processo</button>
         </div>
-        <div class="mb-2">
-          <input type="text" id="busca-processo" placeholder="Buscar por nº CNJ, cliente, advogado, área ou parte contrária..." oninput="renderProcessos()" />
+        <div class="grid-2 mb-2">
+          <div>
+            <input type="text" id="busca-processo" placeholder="Buscar por nº CNJ, cliente, advogado, área ou parte contrária..." oninput="renderProcessos()" />
+          </div>
+          <div>
+            <select id="filtro-status-processo" onchange="renderProcessos()">
+              <option value="todos">Todos os processos (Ativos e Inativos)</option>
+              <option value="ativo">Apenas ativos</option>
+              <option value="inativo">Apenas inativos</option>
+            </select>
+          </div>
         </div>
         <div id="lista-processos" class="flex" style="flex-direction: column; gap: 10px;"></div>
       </section>
@@ -629,15 +638,16 @@
     </div>
   </div>
 
-  <!-- MODAL: NOVO PROCESSO -->
+  <!-- MODAL: NOVO / EDITAR PROCESSO -->
   <div id="modal-processo" class="modal-backdrop hidden">
     <div class="modal-card">
       <div class="flex justify-between items-center mb-2">
-        <h3>Cadastro de Processo</h3>
+        <h3 id="modal-processo-titulo">Cadastro de Processo</h3>
         <button class="btn-secondary btn-sm" onclick="closeModal('modal-processo')">✕</button>
       </div>
       <form id="form-processo">
-        <div class="grid-2">
+        <input type="hidden" id="proc-edit-id" />
+        <div class="grid-3">
           <div>
             <label>Número CNJ *</label>
             <input type="text" id="proc-cnj" placeholder="0000000-00.0000.0.00.0000" maxlength="25" oninput="aplicarMascaraCnj(); verificarConflitoProcesso();" required />
@@ -646,6 +656,13 @@
           <div>
             <label>Cliente Vinculado *</label>
             <select id="proc-cliente" onchange="verificarConflitoProcesso()" required></select>
+          </div>
+          <div>
+            <label>Situação do Cadastro</label>
+            <select id="proc-ativo">
+              <option value="true">Ativo</option>
+              <option value="false">Inativo</option>
+            </select>
           </div>
         </div>
         <div class="mt-1">
@@ -708,7 +725,34 @@
         </div>
         <div class="flex justify-between mt-3">
           <button type="button" class="btn-secondary" onclick="closeModal('modal-processo')">Cancelar</button>
-          <button type="submit" class="btn-primary">Salvar Processo</button>
+          <button type="submit" class="btn-primary" id="btn-salvar-processo">Salvar Processo</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: DESATIVAR PROCESSO COM MOVIMENTAÇÃO -->
+  <div id="modal-desativar-processo" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="flex justify-between items-center mb-2">
+        <h3>Desativar Processo com Movimentações</h3>
+        <button class="btn-secondary btn-sm" onclick="closeModal('modal-desativar-processo')">✕</button>
+      </div>
+      <form id="form-desativar-processo">
+        <input type="hidden" id="desativar-proc-id" />
+        <p class="text-sm mb-2" id="desativar-proc-info"></p>
+        <div class="mb-2">
+          <label>Motivo da Desativação *</label>
+          <textarea
+            id="desativar-proc-motivo"
+            rows="4"
+            placeholder="Informe o motivo da desativação (ex: encerramento do patrocínio, acordo extrajudicial, substabelecimento sem reserva, arquivamento administrativo)..."
+            required
+          ></textarea>
+        </div>
+        <div class="flex justify-between mt-3">
+          <button type="button" class="btn-secondary" onclick="closeModal('modal-desativar-processo')">Cancelar</button>
+          <button type="submit" class="btn-danger">Confirmar Desativação e Gravar Log</button>
         </div>
       </form>
     </div>
@@ -1070,8 +1114,6 @@
       return false;
     }
 
-    // Padrão CNJ: NNNNNNN-DD.AAAA.J.TR.OOOO (20 dígitos)
-    // DD = 98 - ((NNNNNNN * 10000000000000 + AAAA * 100000000 + J * 10000000 + TR * 100000 + OOOO * 100) % 97)
     function validarNumeroCnj(cnjStr) {
       const d = (cnjStr || '').replace(/\D/g, '');
       if (d.length !== 20) return false;
@@ -1120,7 +1162,7 @@
       return alertas;
     }
 
-    function detectarConflitoProcesso({ clienteId = '', parteContraria = '', cnj = '' }) {
+    function detectarConflitoProcesso({ idAtual = '', clienteId = '', parteContraria = '', cnj = '' }) {
       const alertas = [];
       const cli = state.clientes.find(c => c.id === clienteId);
       const nomeCliNorm = normalizarNome(cli?.nomeRazao || '');
@@ -1129,9 +1171,9 @@
       const cnjLimpo = (cnj || '').replace(/\D/g, '');
 
       if (cnjLimpo.length === 20) {
-        const mesmoCnj = state.processos.find(p => (p.numeroCnj || '').replace(/\D/g, '') === cnjLimpo);
+        const mesmoCnj = state.processos.find(p => p.id !== idAtual && (p.numeroCnj || '').replace(/\D/g, '') === cnjLimpo);
         if (mesmoCnj) {
-          alertas.push(`Já existe processo cadastrado com o CNJ ${mesmoCnj.numeroCnj} (Cliente: ${mesmoCnj.clienteNome}).`);
+          alertas.push(`Já existe outro processo cadastrado com o CNJ ${mesmoCnj.numeroCnj} (Cliente: ${mesmoCnj.clienteNome}).`);
         }
       }
 
@@ -1141,7 +1183,7 @@
           alertas.push(`A parte contrária "${parteContraria}" já é cliente cadastrado do escritório (${parteEhCliente.nomeRazao}).`);
         }
 
-        const parteAtuaComoClienteEmOutroProc = state.processos.filter(p => normalizarNome(p.clienteNome) === parteNorm);
+        const parteAtuaComoClienteEmOutroProc = state.processos.filter(p => p.id !== idAtual && normalizarNome(p.clienteNome) === parteNorm);
         if (parteAtuaComoClienteEmOutroProc.length > 0) {
           alertas.push(`A parte contrária "${parteContraria}" figura como CLIENTE em outro(s) processo(s) do escritório (${parteAtuaComoClienteEmOutroProc[0].numeroCnj}).`);
         }
@@ -1149,8 +1191,10 @@
 
       if (nomeCliNorm.length >= 4) {
         const clienteEhParteContrariaEmOutro = state.processos.filter(p =>
-          normalizarNome(p.parteContraria) === nomeCliNorm ||
-          (docCliLimpo && (p.parteContrariaCpfCnpj || '').replace(/\D/g, '') === docCliLimpo)
+          p.id !== idAtual && (
+            normalizarNome(p.parteContraria) === nomeCliNorm ||
+            (docCliLimpo && (p.parteContrariaCpfCnpj || '').replace(/\D/g, '') === docCliLimpo)
+          )
         );
         if (clienteEhParteContrariaEmOutro.length > 0) {
           alertas.push(`O cliente selecionado já consta como PARTE CONTRÁRIA no processo ${clienteEhParteContrariaEmOutro[0].numeroCnj}.`);
@@ -1193,6 +1237,7 @@
     };
 
     window.verificarConflitoProcesso = () => {
+      const idAtual = document.getElementById('proc-edit-id')?.value || '';
       const cnj = document.getElementById('proc-cnj')?.value || '';
       const clienteId = document.getElementById('proc-cliente')?.value || '';
       const parteContraria = document.getElementById('proc-contraria')?.value || '';
@@ -1215,7 +1260,7 @@
         }
       }
 
-      const alertas = detectarConflitoProcesso({ clienteId, parteContraria, cnj });
+      const alertas = detectarConflitoProcesso({ idAtual, clienteId, parteContraria, cnj });
       const box = document.getElementById('proc-conflito-alerta');
       const txt = document.getElementById('proc-conflito-texto');
       if (alertas.length > 0) {
@@ -1449,7 +1494,7 @@
       });
 
       onSnapshot(query(collection(db, 'processos'), orderBy('numeroCnj')), (snap) => {
-        state.processos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        state.processos = snap.docs.map(d => ({ id: d.id, ativo: d.data().ativo !== false, ...d.data() }));
         renderProcessos();
         atualizarDashboard();
       });
@@ -1479,7 +1524,8 @@
       document.getElementById('proc-advogado').innerHTML = optsAdvogados;
       document.getElementById('andamento-advogado').innerHTML = optsAdvogados;
 
-      const optsProcessos = '<option value="">Sem vínculo específico</option>' + state.processos.map(p => `<option value="${p.id}">${p.numeroCnj} - ${p.clienteNome}</option>`).join('');
+      const processosAtivos = state.processos.filter(p => p.ativo !== false);
+      const optsProcessos = '<option value="">Sem vínculo específico</option>' + processosAtivos.map(p => `<option value="${p.id}">${p.numeroCnj} - ${p.clienteNome}</option>`).join('');
       document.getElementById('prz-processo').innerHTML = optsProcessos;
     }
 
@@ -1505,7 +1551,7 @@
       document.getElementById('stat-hoje').textContent = cHoje;
       document.getElementById('stat-amanha').textContent = cAmanha;
       document.getElementById('stat-semana').textContent = cSemana;
-      document.getElementById('stat-processos').textContent = state.processos.filter(p => p.status !== 'Arquivado').length;
+      document.getElementById('stat-processos').textContent = state.processos.filter(p => p.ativo !== false && p.status !== 'Arquivado').length;
       document.getElementById('stat-clientes').textContent = state.clientes.filter(c => c.ativo !== false).length;
 
       const emAberto = state.financeiro
@@ -1877,7 +1923,7 @@
       }).join('') || '<p class="text-sm text-muted">Nenhum cliente encontrado.</p>';
     };
 
-    // PROCESSOS (COM ADVOGADO OBRIGATÓRIO + VALIDAÇÃO CNJ + CONFLITO DE INTERESSES)
+    // PROCESSOS (CADASTRO, EDIÇÃO, EXCLUSÃO/DESATIVAÇÃO COM MOTIVO E LOG)
     window.abrirNovoProcesso = () => {
       const advogadosAtivos = state.advogados.filter(a => a.ativo !== false);
       if (!advogadosAtivos.length) {
@@ -1886,13 +1932,85 @@
         return;
       }
       document.getElementById('form-processo').reset();
+      document.getElementById('proc-edit-id').value = '';
+      document.getElementById('proc-ativo').value = 'true';
       document.getElementById('proc-cnj-status').textContent = '';
       document.getElementById('proc-conflito-alerta').classList.add('hidden');
+      document.getElementById('modal-processo-titulo').textContent = 'Cadastro de Processo';
+      document.getElementById('btn-salvar-processo').textContent = 'Salvar Processo';
       openModal('modal-processo');
     };
 
+    window.editarProcesso = (id) => {
+      const p = state.processos.find(x => x.id === id);
+      if (!p) return;
+      openModal('modal-processo');
+
+      document.getElementById('proc-edit-id').value = p.id;
+      document.getElementById('proc-cnj').value = p.numeroCnj || '';
+      document.getElementById('proc-ativo').value = String(p.ativo !== false);
+      document.getElementById('proc-area').value = p.area || 'Cível';
+      document.getElementById('proc-polo').value = p.polo || 'Autor';
+      document.getElementById('proc-status').value = p.status || 'Em andamento';
+      document.getElementById('proc-vara').value = p.vara || '';
+      document.getElementById('proc-valor').value = p.valorCausa ?? '';
+      document.getElementById('proc-contraria').value = p.parteContraria || '';
+      document.getElementById('proc-link').value = p.linkTribunal || '';
+
+      const selCli = document.getElementById('proc-cliente');
+      if (p.clienteId && Array.from(selCli.options).some(o => o.value === p.clienteId)) {
+        selCli.value = p.clienteId;
+      } else if (p.clienteNome) {
+        const opt = document.createElement('option');
+        opt.value = p.clienteId || '';
+        opt.textContent = `${p.clienteNome} (vinculado)`;
+        selCli.appendChild(opt);
+        selCli.value = opt.value;
+      }
+
+      const selAdv = document.getElementById('proc-advogado');
+      if (p.advogadoId && !Array.from(selAdv.options).some(o => o.value === p.advogadoId)) {
+        const optAdv = document.createElement('option');
+        optAdv.value = p.advogadoId;
+        optAdv.textContent = `${p.advogadoNome || 'Advogado'} ${p.advogadoOab ? '• ' + p.advogadoOab : ''}`;
+        selAdv.appendChild(optAdv);
+      }
+      if (p.advogadoId) selAdv.value = p.advogadoId;
+
+      document.getElementById('modal-processo-titulo').textContent = `Editar Processo • ${p.numeroCnj}`;
+      document.getElementById('btn-salvar-processo').textContent = 'Salvar Alterações';
+      verificarConflitoProcesso();
+    };
+
+    function descreverAlteracoesProcesso(anterior, novo) {
+      const campos = [
+        ['numeroCnj', 'CNJ'],
+        ['ativo', 'Situação'],
+        ['clienteNome', 'Cliente'],
+        ['advogadoNome', 'Advogado'],
+        ['advogadoOab', 'OAB'],
+        ['area', 'Área'],
+        ['polo', 'Polo'],
+        ['status', 'Status'],
+        ['vara', 'Vara'],
+        ['valorCausa', 'Valor da Causa'],
+        ['parteContraria', 'Parte Contrária'],
+        ['linkTribunal', 'Link Tribunal']
+      ];
+      const diffs = [];
+      for (const [chave, rotulo] of campos) {
+        const valAnt = chave === 'ativo' ? (anterior.ativo !== false ? 'Ativo' : 'Inativo') : String(anterior[chave] ?? '');
+        const valNovo = chave === 'ativo' ? (novo.ativo !== false ? 'Ativo' : 'Inativo') : String(novo[chave] ?? '');
+        if (valAnt !== valNovo) {
+          diffs.push(`${rotulo}: "${valAnt || '-'}" → "${valNovo || '-'}"`);
+        }
+      }
+      return diffs.length ? diffs.join(' | ') : 'Dados revisados sem alteração de campo.';
+    }
+
     document.getElementById('form-processo').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const editId = document.getElementById('proc-edit-id').value;
       const numeroCnj = document.getElementById('proc-cnj').value.trim();
       if (!validarNumeroCnj(numeroCnj)) {
         showToast('Número CNJ inválido (verifique os 20 dígitos e o dígito verificador).');
@@ -1901,50 +2019,119 @@
 
       const cliId = document.getElementById('proc-cliente').value;
       const cli = state.clientes.find(c => c.id === cliId);
+      const anterior = editId ? (state.processos.find(p => p.id === editId) || {}) : null;
+
       const advId = document.getElementById('proc-advogado').value;
       const adv = state.advogados.find(a => a.id === advId);
 
-      if (!adv) {
+      const advogadoNome = adv ? adv.nome : (anterior?.advogadoNome || '');
+      const advogadoOab = adv ? formatOabLabel(adv) : (anterior?.advogadoOab || '');
+      const advogadoIdFinal = adv ? adv.id : (anterior?.advogadoId || '');
+
+      if (!advogadoIdFinal || !advogadoNome) {
         showToast('Selecione um advogado válido para vincular ao processo.');
         return;
       }
 
       const parteContraria = document.getElementById('proc-contraria').value.trim();
-      const conflitos = detectarConflitoProcesso({ clienteId: cliId, parteContraria, cnj: numeroCnj });
+      const conflitos = detectarConflitoProcesso({ idAtual: editId, clienteId: cliId, parteContraria, cnj: numeroCnj });
       if (conflitos.length > 0) {
         const prosseguir = confirm(
-          `ALERTA DE CONFLITO / DUPLICIDADE:\n\n${conflitos.join('\n')}\n\nDeseja cadastrar o processo mesmo assim?`
+          `ALERTA DE CONFLITO / DUPLICIDADE:\n\n${conflitos.join('\n')}\n\nDeseja prosseguir mesmo assim?`
         );
         if (!prosseguir) return;
         await registrarLog('Alerta Conflito', 'Processo', `${numeroCnj} — ${conflitos.join(' | ')}`);
       }
 
-      const advOabFormatada = formatOabLabel(adv);
+      const ativoNovo = document.getElementById('proc-ativo').value === 'true';
       const payload = {
         numeroCnj,
-        clienteId: cliId,
-        clienteNome: cli ? cli.nomeRazao : 'Cliente',
-        advogadoId: adv.id,
-        advogadoNome: adv.nome,
-        advogadoOab: advOabFormatada,
+        ativo: ativoNovo,
+        clienteId: cliId || anterior?.clienteId || '',
+        clienteNome: cli ? cli.nomeRazao : (anterior?.clienteNome || 'Cliente'),
+        advogadoId: advogadoIdFinal,
+        advogadoNome,
+        advogadoOab,
         area: document.getElementById('proc-area').value,
         polo: document.getElementById('proc-polo').value,
         status: document.getElementById('proc-status').value,
         vara: document.getElementById('proc-vara').value.trim(),
         valorCausa: Number(document.getElementById('proc-valor').value || 0),
         parteContraria,
-        parteContrariaCpfCnpj: '',
-        linkTribunal: document.getElementById('proc-link').value.trim(),
-        andamentos: [],
-        criadoEm: serverTimestamp()
+        parteContrariaCpfCnpj: anterior?.parteContrariaCpfCnpj || '',
+        linkTribunal: document.getElementById('proc-link').value.trim()
       };
-      await addDoc(collection(db, 'processos'), payload);
-      await registrarLog('Cadastro', 'Processo', `${payload.numeroCnj} • Advogado: ${adv.nome} (${advOabFormatada})`);
+
+      if (editId) {
+        await updateDoc(doc(db, 'processos', editId), {
+          ...payload,
+          atualizadoEm: serverTimestamp()
+        });
+        const resumoDiff = descreverAlteracoesProcesso(anterior || {}, payload);
+        await registrarLog('Edição', 'Processo', `${payload.numeroCnj} — ${resumoDiff}`);
+        showToast('Processo atualizado e registrado no log!');
+      } else {
+        await addDoc(collection(db, 'processos'), {
+          ...payload,
+          andamentos: [],
+          criadoEm: serverTimestamp()
+        });
+        await registrarLog('Cadastro', 'Processo', `${payload.numeroCnj} • Advogado: ${advogadoNome} (${advogadoOab})`);
+        showToast('Processo cadastrado e vinculado ao advogado!');
+      }
+
       e.target.reset();
+      document.getElementById('proc-edit-id').value = '';
       document.getElementById('proc-cnj-status').textContent = '';
       document.getElementById('proc-conflito-alerta').classList.add('hidden');
       closeModal('modal-processo');
-      showToast('Processo cadastrado e vinculado ao advogado!');
+    });
+
+    window.excluirProcesso = async (id) => {
+      const p = state.processos.find(x => x.id === id);
+      if (!p) return;
+
+      const movs = p.andamentos || [];
+      if (movs.length > 0) {
+        document.getElementById('desativar-proc-id').value = p.id;
+        document.getElementById('desativar-proc-info').textContent =
+          `O processo ${p.numeroCnj} (${p.clienteNome}) possui ${movs.length} movimentação(ões) registrada(s) e não pode ser excluído permanentemente. Informe o motivo para desativá-lo:`;
+        document.getElementById('desativar-proc-motivo').value = p.motivoDesativacao || '';
+        openModal('modal-desativar-processo');
+        return;
+      }
+
+      const confirmar = confirm(`Deseja excluir permanentemente o processo ${p.numeroCnj}? Não há movimentações registradas neste processo.`);
+      if (!confirmar) return;
+
+      await deleteDoc(doc(db, 'processos', id));
+      await registrarLog('Exclusão', 'Processo', `${p.numeroCnj} • Cliente: ${p.clienteNome} • Advogado: ${p.advogadoNome || '-'}`);
+      showToast('Processo excluído com sucesso!');
+    };
+
+    document.getElementById('form-desativar-processo').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('desativar-proc-id').value;
+      const motivo = document.getElementById('desativar-proc-motivo').value.trim();
+      const p = state.processos.find(x => x.id === id);
+      if (!p || !motivo) return;
+
+      await updateDoc(doc(db, 'processos', id), {
+        ativo: false,
+        motivoDesativacao: motivo,
+        desativadoPor: state.perfil.nome || state.user?.email || 'Sistema',
+        desativadoEm: serverTimestamp()
+      });
+
+      await registrarLog(
+        'Desativação',
+        'Processo',
+        `${p.numeroCnj} (${p.clienteNome}) • ${(p.andamentos || []).length} movimentação(ões) • Motivo: ${motivo}`
+      );
+
+      e.target.reset();
+      closeModal('modal-desativar-processo');
+      showToast('Processo desativado e motivo gravado no log!');
     });
 
     window.abrirAndamentos = (procId) => {
@@ -1956,7 +2143,13 @@
       atualizarContadorNotaInterna();
 
       const selectAdv = document.getElementById('andamento-advogado');
-      if (p.advogadoId && Array.from(selectAdv.options).some(o => o.value === p.advogadoId)) {
+      if (p.advogadoId && !Array.from(selectAdv.options).some(o => o.value === p.advogadoId)) {
+        const optAdv = document.createElement('option');
+        optAdv.value = p.advogadoId;
+        optAdv.textContent = `${p.advogadoNome || 'Advogado'} ${p.advogadoOab ? '• ' + p.advogadoOab : ''}`;
+        selectAdv.appendChild(optAdv);
+      }
+      if (p.advogadoId) {
         selectAdv.value = p.advogadoId;
       }
 
@@ -1980,24 +2173,27 @@
 
       const advId = document.getElementById('andamento-advogado').value;
       const adv = state.advogados.find(a => a.id === advId) || state.advogados.find(a => a.id === p.advogadoId);
-      if (!adv) {
+      const advogadoNome = adv ? adv.nome : (p.advogadoNome || '');
+      const advOabFormatada = adv ? formatOabLabel(adv) : (p.advogadoOab || '');
+      const advogadoIdFinal = adv ? adv.id : (p.advogadoId || '');
+
+      if (!advogadoNome) {
         showToast('Selecione um advogado para vincular à movimentação.');
         return;
       }
 
-      const advOabFormatada = formatOabLabel(adv);
       const novo = {
         data: new Date().toLocaleDateString('pt-BR'),
-        advogadoId: adv.id,
-        advogadoNome: adv.nome,
+        advogadoId: advogadoIdFinal,
+        advogadoNome,
         advogadoOab: advOabFormatada,
         descricaoCliente: document.getElementById('andamento-cliente-txt').value.trim(),
         notaInterna: document.getElementById('andamento-interno-txt').value,
-        autor: adv.nome
+        autor: advogadoNome
       };
       const atualizados = [...(p.andamentos || []), novo];
       await updateDoc(doc(db, 'processos', procId), { andamentos: atualizados });
-      await registrarLog('Movimentação', 'Processo', `${p.numeroCnj} • Advogado: ${adv.nome} (${advOabFormatada}) — ${novo.descricaoCliente}`);
+      await registrarLog('Movimentação', 'Processo', `${p.numeroCnj} • Advogado: ${advogadoNome} (${advOabFormatada}) — ${novo.descricaoCliente}`);
       e.target.reset();
       atualizarContadorNotaInterna();
       closeModal('modal-andamento');
@@ -2006,25 +2202,33 @@
 
     window.renderProcessos = () => {
       const termo = document.getElementById('busca-processo').value.toLowerCase();
-      const filtrados = state.processos.filter(p =>
-        p.numeroCnj?.toLowerCase().includes(termo) ||
-        p.clienteNome?.toLowerCase().includes(termo) ||
-        p.advogadoNome?.toLowerCase().includes(termo) ||
-        p.advogadoOab?.toLowerCase().includes(termo) ||
-        p.area?.toLowerCase().includes(termo) ||
-        p.parteContraria?.toLowerCase().includes(termo)
-      );
+      const filtroStatus = document.getElementById('filtro-status-processo')?.value || 'todos';
+      const filtrados = state.processos.filter(p => {
+        const estaAtivo = p.ativo !== false;
+        if (filtroStatus === 'ativo' && !estaAtivo) return false;
+        if (filtroStatus === 'inativo' && estaAtivo) return false;
+        return (
+          p.numeroCnj?.toLowerCase().includes(termo) ||
+          p.clienteNome?.toLowerCase().includes(termo) ||
+          p.advogadoNome?.toLowerCase().includes(termo) ||
+          p.advogadoOab?.toLowerCase().includes(termo) ||
+          p.area?.toLowerCase().includes(termo) ||
+          p.parteContraria?.toLowerCase().includes(termo)
+        );
+      });
 
       document.getElementById('lista-processos').innerHTML = filtrados.map(p => {
         const advAtual = state.advogados.find(a => a.id === p.advogadoId);
         const nomeAdv = advAtual ? advAtual.nome : (p.advogadoNome || 'Não vinculado');
         const oabAdv = advAtual ? formatOabLabel(advAtual) : (p.advogadoOab || '');
+        const estaAtivo = p.ativo !== false;
         return `
-          <div class="card">
+          <div class="card ${!estaAtivo ? 'card-inativo' : ''}">
             <div class="flex justify-between items-center flex-wrap gap-1">
               <div>
                 <span class="badge badge-info">${p.area}</span>
                 <span class="badge badge-success">${p.status}</span>
+                <span class="badge ${estaAtivo ? 'badge-success' : 'badge-danger'}">${estaAtivo ? 'ATIVO' : 'INATIVO'}</span>
                 <strong class="text-sm"> ${p.numeroCnj}</strong>
               </div>
               <span class="text-xs font-bold">${formatBRL(p.valorCausa)}</span>
@@ -2032,7 +2236,10 @@
             <div class="text-sm mt-1"><strong>Cliente (${p.polo}):</strong> ${p.clienteNome} ${p.parteContraria ? ' vs ' + p.parteContraria : ''}</div>
             <div class="text-xs mt-1"><strong>⚖️ Advogado:</strong> ${nomeAdv} ${oabAdv ? '• ' + oabAdv : ''}</div>
             <div class="text-xs text-muted mt-1">${p.vara || 'Vara não informada'}</div>
+            ${!estaAtivo && p.motivoDesativacao ? `<div class="text-xs mt-1" style="color: var(--danger);"><strong>Motivo da desativação:</strong> ${p.motivoDesativacao}</div>` : ''}
             <div class="flex gap-1 mt-2 flex-wrap">
+              <button class="btn-secondary btn-sm" onclick="editarProcesso('${p.id}')">✏️ Editar</button>
+              <button class="btn-danger btn-sm" onclick="excluirProcesso('${p.id}')">🗑️ Excluir</button>
               <button class="btn-primary btn-sm" onclick="abrirAndamentos('${p.id}')">🕒 Movimentações (${(p.andamentos || []).length})</button>
               ${p.linkTribunal ? `<a href="${p.linkTribunal}" target="_blank" style="text-decoration:none;"><button type="button" class="btn-secondary btn-sm">🌐 Abrir Tribunal</button></a>` : ''}
             </div>

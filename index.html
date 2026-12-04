@@ -147,14 +147,14 @@
     nav.bottom-nav {
       position: fixed; bottom: 0; left: 0; right: 0; z-index: 50;
       background: var(--surface); border-top: 1px solid var(--border);
-      display: flex; justify-content: space-around; padding: 6px 4px;
+      display: flex; justify-content: space-around; padding: 6px 2px;
     }
     .nav-item {
       background: transparent; color: var(--text-muted); flex-direction: column;
-      gap: 2px; padding: 6px 8px; font-size: 0.7rem; font-weight: 600; flex: 1;
+      gap: 2px; padding: 6px 4px; font-size: 0.66rem; font-weight: 600; flex: 1;
     }
     .nav-item.active { color: var(--primary); }
-    .nav-icon { font-size: 1.15rem; }
+    .nav-icon { font-size: 1.1rem; }
 
     /* FAROL DE PRAZOS */
     .farol-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
@@ -229,6 +229,7 @@
         <div class="text-xs text-muted" id="user-info-bar">Carregando perfil...</div>
       </div>
       <div class="flex items-center gap-1">
+        <button class="btn-secondary btn-sm" onclick="switchView('configuracoes')" title="Configurações e Advogados">⚙️ Config.</button>
         <button class="btn-secondary btn-sm" onclick="openLogsModal()" id="btn-logs" title="Auditoria">📋 Logs</button>
         <button class="btn-secondary btn-sm" onclick="toggleTheme()" id="btn-theme" title="Alternar Tema">🌓</button>
         <button class="btn-danger btn-sm" onclick="logoutUser()">Sair</button>
@@ -239,7 +240,7 @@
 
       <!-- 1. DASHBOARD EXECUTIVO -->
       <section id="view-dashboard" class="view-section">
-        <div class="flex items-center justify-between mb-2">
+        <div class="flex items-center justify-between mb-2 flex-wrap gap-1">
           <h2 style="font-size: 1.1rem;">Dashboard Executivo</h2>
           <div class="flex gap-1">
             <button class="btn-primary btn-sm" onclick="openModal('modal-prazo')">+ Prazo / Audiência</button>
@@ -296,10 +297,10 @@
       <section id="view-processos" class="view-section hidden">
         <div class="flex items-center justify-between mb-2">
           <h2 style="font-size: 1.1rem;">Gestão de Processos</h2>
-          <button class="btn-primary btn-sm" onclick="openModal('modal-processo')">+ Novo Processo</button>
+          <button class="btn-primary btn-sm" onclick="abrirNovoProcesso()">+ Novo Processo</button>
         </div>
         <div class="mb-2">
-          <input type="text" id="busca-processo" placeholder="Buscar por nº CNJ, cliente, área ou parte contrária..." oninput="renderProcessos()" />
+          <input type="text" id="busca-processo" placeholder="Buscar por nº CNJ, cliente, advogado, área ou parte contrária..." oninput="renderProcessos()" />
         </div>
         <div id="lista-processos" class="flex" style="flex-direction: column; gap: 10px;"></div>
       </section>
@@ -339,7 +340,7 @@
         <div id="lista-agenda" class="flex" style="flex-direction: column; gap: 10px;"></div>
       </section>
 
-      <!-- 5. FINANCEIRO JURÍDICO & DOCUMENTOS (FASE 2 INTEGRADA) -->
+      <!-- 5. FINANCEIRO JURÍDICO & DOCUMENTOS -->
       <section id="view-financeiro" class="view-section hidden">
         <div class="flex items-center justify-between mb-2">
           <h2 style="font-size: 1.1rem;">Financeiro & Documentos</h2>
@@ -375,6 +376,23 @@
         <div id="lista-financeiro" class="flex" style="flex-direction: column; gap: 10px;"></div>
       </section>
 
+      <!-- 6. CONFIGURAÇÕES (CADASTRO DE ADVOGADOS PARA PROCESSOS JUDICIAIS) -->
+      <section id="view-configuracoes" class="view-section hidden">
+        <div class="flex items-center justify-between mb-2 flex-wrap gap-1">
+          <div>
+            <h2 style="font-size: 1.1rem;">Configurações • Cadastro de Advogados</h2>
+            <p class="text-xs text-muted">Dados cadastrais de advogados vinculados obrigatoriamente a processos judiciais e movimentações.</p>
+          </div>
+          <button class="btn-primary btn-sm" onclick="abrirNovoAdvogado()">+ Novo Advogado</button>
+        </div>
+
+        <div class="mb-2">
+          <input type="text" id="busca-advogado" placeholder="Buscar advogado por nome, OAB, UF ou CPF..." oninput="renderAdvogados()" />
+        </div>
+
+        <div id="lista-advogados" class="flex" style="flex-direction: column; gap: 10px;"></div>
+      </section>
+
     </main>
 
     <!-- BARRA DE NAVEGAÇÃO -->
@@ -392,7 +410,10 @@
         <span class="nav-icon">⏰</span><span>Prazos</span>
       </button>
       <button class="nav-item" data-view="financeiro" onclick="switchView('financeiro')">
-        <span class="nav-icon">💰</span><span>Financ/Docs</span>
+        <span class="nav-icon">💰</span><span>Financ</span>
+      </button>
+      <button class="nav-item" data-view="configuracoes" onclick="switchView('configuracoes')">
+        <span class="nav-icon">⚙️</span><span>Config.</span>
       </button>
     </nav>
   </div>
@@ -482,6 +503,88 @@
     </div>
   </div>
 
+  <!-- MODAL: NOVO / EDITAR ADVOGADO (CONFIGURAÇÕES) -->
+  <div id="modal-advogado" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="flex justify-between items-center mb-2">
+        <h3 id="modal-advogado-titulo">Cadastro de Advogado</h3>
+        <button class="btn-secondary btn-sm" onclick="closeModal('modal-advogado')">✕</button>
+      </div>
+      <form id="form-advogado">
+        <input type="hidden" id="adv-edit-id" />
+        <div class="grid-2">
+          <div>
+            <label>Nome Completo do Advogado *</label>
+            <input type="text" id="adv-nome" placeholder="Ex: Dr. João da Silva" required />
+          </div>
+          <div>
+            <label>CPF *</label>
+            <input type="text" id="adv-cpf" placeholder="000.000.000-00" maxlength="14" oninput="aplicarMascaraCpfAdv()" required />
+          </div>
+        </div>
+        <div class="grid-3 mt-1">
+          <div>
+            <label>Número da OAB *</label>
+            <input type="text" id="adv-oab" placeholder="Ex: 123456" required />
+          </div>
+          <div>
+            <label>UF da OAB *</label>
+            <select id="adv-uf" required>
+              <option value="RJ">RJ</option><option value="SP">SP</option><option value="MG">MG</option>
+              <option value="ES">ES</option><option value="AC">AC</option><option value="AL">AL</option>
+              <option value="AP">AP</option><option value="AM">AM</option><option value="BA">BA</option>
+              <option value="CE">CE</option><option value="DF">DF</option><option value="GO">GO</option>
+              <option value="MA">MA</option><option value="MT">MT</option><option value="MS">MS</option>
+              <option value="PA">PA</option><option value="PB">PB</option><option value="PR">PR</option>
+              <option value="PE">PE</option><option value="PI">PI</option><option value="RN">RN</option>
+              <option value="RS">RS</option><option value="RO">RO</option><option value="RR">RR</option>
+              <option value="SC">SC</option><option value="SE">SE</option><option value="TO">TO</option>
+            </select>
+          </div>
+          <div>
+            <label>Tipo de Inscrição OAB</label>
+            <select id="adv-tipo-oab">
+              <option value="Principal">Principal</option>
+              <option value="Suplementar">Suplementar</option>
+              <option value="Estagiário OAB">Estagiário OAB</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid-3 mt-1">
+          <div>
+            <label>E-mail Profissional *</label>
+            <input type="email" id="adv-email" placeholder="advogado@escritorio.com.br" required />
+          </div>
+          <div>
+            <label>Telefone / WhatsApp *</label>
+            <input type="text" id="adv-tel" placeholder="(22) 99999-9999" maxlength="15" oninput="aplicarMascaraTelAdv()" required />
+          </div>
+          <div>
+            <label>Situação</label>
+            <select id="adv-ativo">
+              <option value="true">Ativo</option>
+              <option value="false">Inativo</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid-3 mt-1">
+          <div>
+            <label>CEP Profissional</label>
+            <input type="text" id="adv-cep" placeholder="28300-000" maxlength="9" oninput="aplicarMascaraCepAdv()" onblur="buscarCepAdvogado()" />
+          </div>
+          <div style="grid-column: span 2;">
+            <label>Endereço Profissional (para procuração/petição)</label>
+            <input type="text" id="adv-endereco" placeholder="Rua, Nº, Sala, Bairro, Cidade/UF" />
+          </div>
+        </div>
+        <div class="flex justify-between mt-3">
+          <button type="button" class="btn-secondary" onclick="closeModal('modal-advogado')">Cancelar</button>
+          <button type="submit" class="btn-primary" id="btn-salvar-advogado">Salvar Advogado</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- MODAL: NOVO PROCESSO -->
   <div id="modal-processo" class="modal-backdrop hidden">
     <div class="modal-card">
@@ -499,6 +602,10 @@
             <label>Cliente Vinculado *</label>
             <select id="proc-cliente" required></select>
           </div>
+        </div>
+        <div class="mt-1">
+          <label>Advogado Responsável / Vinculado *</label>
+          <select id="proc-advogado" required></select>
         </div>
         <div class="grid-3 mt-1">
           <div>
@@ -558,15 +665,19 @@
     </div>
   </div>
 
-  <!-- MODAL: ANDAMENTOS DO PROCESSO -->
+  <!-- MODAL: ANDAMENTOS / MOVIMENTAÇÕES DO PROCESSO -->
   <div id="modal-andamento" class="modal-backdrop hidden">
     <div class="modal-card">
       <div class="flex justify-between items-center mb-2">
-        <h3 id="andamento-titulo">Andamentos do Processo</h3>
+        <h3 id="andamento-titulo">Andamentos / Movimentações</h3>
         <button class="btn-secondary btn-sm" onclick="closeModal('modal-andamento')">✕</button>
       </div>
       <form id="form-andamento" class="mb-3">
         <input type="hidden" id="andamento-proc-id" />
+        <div class="mb-2">
+          <label>Advogado Vinculado à Movimentação *</label>
+          <select id="andamento-advogado" required></select>
+        </div>
         <div class="mb-2">
           <label>Descrição em Linguagem Simples (para o cliente) *</label>
           <textarea id="andamento-cliente-txt" rows="2" placeholder="Ex: Processo concluso para sentença do juiz." required></textarea>
@@ -575,7 +686,7 @@
           <label>Nota Técnica Interna (apenas equipe)</label>
           <input type="text" id="andamento-interno-txt" placeholder="Ex: Aguardar publicação no DJe para contrarrazões." />
         </div>
-        <button type="submit" class="btn-primary btn-sm">+ Registrar Andamento</button>
+        <button type="submit" class="btn-primary btn-sm">+ Registrar Movimentação</button>
       </form>
       <div id="lista-andamentos-modal"></div>
     </div>
@@ -745,7 +856,7 @@
       onSnapshot, query, orderBy, limit, serverTimestamp
     } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-    // LOGO OFICIAL DO MAAF JURÍDICO (arquivo local na raiz ou URL do Cloudinary)
+    // LOGO OFICIAL DO MAAF JURÍDICO
     const LOGO_MAAF_URL = "logo.png";
     document.querySelectorAll('.js-maaf-logo').forEach(img => {
       img.src = LOGO_MAAF_URL;
@@ -781,6 +892,7 @@
       user: null,
       perfil: { nome: '', perfil: 'socio', email: '' },
       clientes: [],
+      advogados: [],
       processos: [],
       prazos: [],
       financeiro: [],
@@ -788,28 +900,16 @@
     };
 
     // MÁSCARAS EM TEMPO REAL
-    window.aplicarMascaraCpfCnpj = () => {
-      const input = document.getElementById('cli-doc');
-      const tipo = document.getElementById('cli-tipo').value;
-      let v = input.value.replace(/\D/g, '');
-      if (tipo === 'PF' || v.length <= 11) {
-        v = v.slice(0, 11);
-        v = v.replace(/(\d{3})(\d)/, '$1.$2');
-        v = v.replace(/(\d{3})(\d)/, '$1.$2');
-        v = v.replace(/(\d{3})(\d{1,2})$/, '$1-$2');
-      } else {
-        v = v.slice(0, 14);
-        v = v.replace(/(\d{2})(\d)/, '$1.$2');
-        v = v.replace(/(\d{3})(\d)/, '$1.$2');
-        v = v.replace(/(\d{3})(\d)/, '$1/$2');
-        v = v.replace(/(\d{4})(\d{1,2})$/, '$1-$2');
-      }
-      input.value = v;
-    };
+    function formatCpfValue(raw) {
+      let v = (raw || '').replace(/\D/g, '').slice(0, 11);
+      v = v.replace(/(\d{3})(\d)/, '$1.$2');
+      v = v.replace(/(\d{3})(\d)/, '$1.$2');
+      v = v.replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+      return v;
+    }
 
-    window.aplicarMascaraTelefone = () => {
-      const input = document.getElementById('cli-tel');
-      let v = input.value.replace(/\D/g, '').slice(0, 11);
+    function formatTelValue(raw) {
+      let v = (raw || '').replace(/\D/g, '').slice(0, 11);
       if (v.length <= 10) {
         v = v.replace(/(\d{2})(\d)/, '($1) $2');
         v = v.replace(/(\d{4})(\d{1,4})$/, '$1-$2');
@@ -817,14 +917,54 @@
         v = v.replace(/(\d{2})(\d)/, '($1) $2');
         v = v.replace(/(\d{5})(\d{1,4})$/, '$1-$2');
       }
-      input.value = v;
+      return v;
+    }
+
+    function formatCepValue(raw) {
+      let v = (raw || '').replace(/\D/g, '').slice(0, 8);
+      v = v.replace(/(\d{5})(\d{1,3})$/, '$1-$2');
+      return v;
+    }
+
+    window.aplicarMascaraCpfCnpj = () => {
+      const input = document.getElementById('cli-doc');
+      const tipo = document.getElementById('cli-tipo').value;
+      let v = input.value.replace(/\D/g, '');
+      if (tipo === 'PF' || v.length <= 11) {
+        input.value = formatCpfValue(v);
+      } else {
+        v = v.slice(0, 14);
+        v = v.replace(/(\d{2})(\d)/, '$1.$2');
+        v = v.replace(/(\d{3})(\d)/, '$1.$2');
+        v = v.replace(/(\d{3})(\d)/, '$1/$2');
+        v = v.replace(/(\d{4})(\d{1,2})$/, '$1-$2');
+        input.value = v;
+      }
+    };
+
+    window.aplicarMascaraTelefone = () => {
+      const input = document.getElementById('cli-tel');
+      input.value = formatTelValue(input.value);
     };
 
     window.aplicarMascaraCep = () => {
       const input = document.getElementById('cli-cep');
-      let v = input.value.replace(/\D/g, '').slice(0, 8);
-      v = v.replace(/(\d{5})(\d{1,3})$/, '$1-$2');
-      input.value = v;
+      input.value = formatCepValue(input.value);
+    };
+
+    window.aplicarMascaraCpfAdv = () => {
+      const input = document.getElementById('adv-cpf');
+      input.value = formatCpfValue(input.value);
+    };
+
+    window.aplicarMascaraTelAdv = () => {
+      const input = document.getElementById('adv-tel');
+      input.value = formatTelValue(input.value);
+    };
+
+    window.aplicarMascaraCepAdv = () => {
+      const input = document.getElementById('adv-cep');
+      input.value = formatCepValue(input.value);
     };
 
     window.aplicarMascaraCnj = () => {
@@ -875,6 +1015,12 @@
       if (!iso) return '-';
       const [y, m, d] = iso.split('-');
       return `${d}/${m}/${y}`;
+    }
+
+    function formatOabLabel(adv) {
+      if (!adv) return '';
+      const tipo = adv.tipoOab && adv.tipoOab !== 'Principal' ? ` (${adv.tipoOab})` : '';
+      return `OAB/${adv.uf || ''} ${adv.oab || ''}${tipo}`.trim();
     }
 
     async function registrarLog(acao, entidade, detalhes) {
@@ -948,6 +1094,12 @@
         atualizarDashboard();
       });
 
+      onSnapshot(query(collection(db, 'advogados'), orderBy('nome')), (snap) => {
+        state.advogados = snap.docs.map(d => ({ id: d.id, ativo: d.data().ativo !== false, ...d.data() }));
+        renderAdvogados();
+        renderProcessos();
+      });
+
       onSnapshot(query(collection(db, 'processos'), orderBy('numeroCnj')), (snap) => {
         state.processos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         renderProcessos();
@@ -973,6 +1125,11 @@
       document.getElementById('proc-cliente').innerHTML = optsClientes;
       document.getElementById('fin-cliente').innerHTML = optsClientes;
       document.getElementById('doc-cliente').innerHTML = optsClientes;
+
+      const advogadosAtivos = state.advogados.filter(a => a.ativo !== false);
+      const optsAdvogados = '<option value="">Selecione o advogado...</option>' + advogadosAtivos.map(a => `<option value="${a.id}">${a.nome} • ${formatOabLabel(a)}</option>`).join('');
+      document.getElementById('proc-advogado').innerHTML = optsAdvogados;
+      document.getElementById('andamento-advogado').innerHTML = optsAdvogados;
 
       const optsProcessos = '<option value="">Sem vínculo específico</option>' + state.processos.map(p => `<option value="${p.id}">${p.numeroCnj} - ${p.clienteNome}</option>`).join('');
       document.getElementById('prz-processo').innerHTML = optsProcessos;
@@ -1025,6 +1182,125 @@
         </div>
       `).join('');
     }
+
+    // CONFIGURAÇÕES: ADVOGADOS PARA PROCESSOS JUDICIAIS
+    window.abrirNovoAdvogado = () => {
+      document.getElementById('form-advogado').reset();
+      document.getElementById('adv-edit-id').value = '';
+      document.getElementById('adv-ativo').value = 'true';
+      document.getElementById('adv-uf').value = 'RJ';
+      document.getElementById('adv-tipo-oab').value = 'Principal';
+      document.getElementById('modal-advogado-titulo').textContent = 'Cadastro de Advogado';
+      document.getElementById('btn-salvar-advogado').textContent = 'Salvar Advogado';
+      openModal('modal-advogado');
+    };
+
+    window.editarAdvogado = (id) => {
+      const a = state.advogados.find(x => x.id === id);
+      if (!a) return;
+      document.getElementById('adv-edit-id').value = a.id;
+      document.getElementById('adv-nome').value = a.nome || '';
+      document.getElementById('adv-cpf').value = a.cpf || '';
+      document.getElementById('adv-oab').value = a.oab || '';
+      document.getElementById('adv-uf').value = a.uf || 'RJ';
+      document.getElementById('adv-tipo-oab').value = a.tipoOab || 'Principal';
+      document.getElementById('adv-email').value = a.email || '';
+      document.getElementById('adv-tel').value = a.telefone || '';
+      document.getElementById('adv-ativo').value = String(a.ativo !== false);
+      document.getElementById('adv-cep').value = a.cep || '';
+      document.getElementById('adv-endereco').value = a.endereco || '';
+      document.getElementById('modal-advogado-titulo').textContent = `Editar Advogado • ${a.nome}`;
+      document.getElementById('btn-salvar-advogado').textContent = 'Salvar Alterações';
+      openModal('modal-advogado');
+    };
+
+    window.buscarCepAdvogado = async () => {
+      const cep = document.getElementById('adv-cep').value.replace(/\D/g, '');
+      if (cep.length !== 8) return;
+      try {
+        const res = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
+        const data = await res.json();
+        if (!data.erro) {
+          document.getElementById('adv-endereco').value = `${data.logradouro}, nº , ${data.bairro}, ${data.localidade}/${data.uf}`;
+          showToast('Endereço profissional preenchido pelo CEP!');
+        }
+      } catch (e) {}
+    };
+
+    document.getElementById('form-advogado').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const editId = document.getElementById('adv-edit-id').value;
+      const payload = {
+        nome: document.getElementById('adv-nome').value.trim(),
+        cpf: document.getElementById('adv-cpf').value.trim(),
+        oab: document.getElementById('adv-oab').value.trim(),
+        uf: document.getElementById('adv-uf').value,
+        tipoOab: document.getElementById('adv-tipo-oab').value,
+        email: document.getElementById('adv-email').value.trim(),
+        telefone: document.getElementById('adv-tel').value.trim(),
+        ativo: document.getElementById('adv-ativo').value === 'true',
+        cep: document.getElementById('adv-cep').value.trim(),
+        endereco: document.getElementById('adv-endereco').value.trim()
+      };
+
+      if (editId) {
+        await updateDoc(doc(db, 'advogados', editId), { ...payload, atualizadoEm: serverTimestamp() });
+        await registrarLog('Edição', 'Advogado', `${payload.nome} (${formatOabLabel(payload)})`);
+        showToast('Dados do advogado atualizados!');
+      } else {
+        await addDoc(collection(db, 'advogados'), { ...payload, criadoEm: serverTimestamp() });
+        await registrarLog('Cadastro', 'Advogado', `${payload.nome} (${formatOabLabel(payload)})`);
+        showToast('Advogado cadastrado!');
+      }
+
+      e.target.reset();
+      document.getElementById('adv-edit-id').value = '';
+      closeModal('modal-advogado');
+    });
+
+    window.alternarStatusAdvogado = async (id) => {
+      const adv = state.advogados.find(a => a.id === id);
+      if (!adv) return;
+      const novoStatus = adv.ativo === false;
+      await updateDoc(doc(db, 'advogados', id), { ativo: novoStatus, atualizadoEm: serverTimestamp() });
+      await registrarLog(novoStatus ? 'Ativação' : 'Inativação', 'Advogado', `${adv.nome} (${formatOabLabel(adv)})`);
+      showToast(`Advogado marcado como ${novoStatus ? 'ATIVO' : 'INATIVO'}.`);
+    };
+
+    window.renderAdvogados = () => {
+      const termo = (document.getElementById('busca-advogado')?.value || '').toLowerCase();
+      const filtrados = state.advogados.filter(a =>
+        a.nome?.toLowerCase().includes(termo) ||
+        a.oab?.toLowerCase().includes(termo) ||
+        a.uf?.toLowerCase().includes(termo) ||
+        a.cpf?.toLowerCase().includes(termo)
+      );
+
+      const el = document.getElementById('lista-advogados');
+      if (!el) return;
+      el.innerHTML = filtrados.map(a => {
+        const estaAtivo = a.ativo !== false;
+        return `
+          <div class="card ${!estaAtivo ? 'card-inativo' : ''}">
+            <div class="flex justify-between items-center flex-wrap gap-1">
+              <div>
+                <span class="badge badge-info">${formatOabLabel(a)}</span>
+                <span class="badge ${estaAtivo ? 'badge-success' : 'badge-danger'}">${estaAtivo ? 'ATIVO' : 'INATIVO'}</span>
+                <strong> ${a.nome}</strong>
+              </div>
+              <span class="text-xs text-muted">CPF: ${a.cpf || '-'}</span>
+            </div>
+            <div class="text-xs text-muted mt-1">
+              ✉️ ${a.email || '-'} • 📞 ${a.telefone || '-'}${a.endereco ? ' • 📍 ' + a.endereco : ''}
+            </div>
+            <div class="flex gap-1 mt-2 flex-wrap">
+              <button class="btn-secondary btn-sm" onclick="editarAdvogado('${a.id}')">✏️ Editar</button>
+              <button class="btn-secondary btn-sm" onclick="alternarStatusAdvogado('${a.id}')">${estaAtivo ? 'Inativar' : 'Ativar'}</button>
+            </div>
+          </div>
+        `;
+      }).join('') || '<p class="text-sm text-muted">Nenhum advogado cadastrado ainda. Clique em "+ Novo Advogado" para iniciar.</p>';
+    };
 
     // CLIENTES (CRM, EDIÇÃO, LOGS E EXCLUSÃO SEGURA)
     window.abrirNovoCliente = () => {
@@ -1222,15 +1498,38 @@
       }).join('') || '<p class="text-sm text-muted">Nenhum cliente encontrado.</p>';
     };
 
-    // PROCESSOS
+    // PROCESSOS (COM ADVOGADO OBRIGATÓRIO)
+    window.abrirNovoProcesso = () => {
+      const advogadosAtivos = state.advogados.filter(a => a.ativo !== false);
+      if (!advogadosAtivos.length) {
+        showToast('Cadastre ao menos um advogado em Configurações antes de criar um processo.');
+        switchView('configuracoes');
+        return;
+      }
+      document.getElementById('form-processo').reset();
+      openModal('modal-processo');
+    };
+
     document.getElementById('form-processo').addEventListener('submit', async (e) => {
       e.preventDefault();
       const cliId = document.getElementById('proc-cliente').value;
       const cli = state.clientes.find(c => c.id === cliId);
+      const advId = document.getElementById('proc-advogado').value;
+      const adv = state.advogados.find(a => a.id === advId);
+
+      if (!adv) {
+        showToast('Selecione um advogado válido para vincular ao processo.');
+        return;
+      }
+
+      const advOabFormatada = formatOabLabel(adv);
       const payload = {
         numeroCnj: document.getElementById('proc-cnj').value.trim(),
         clienteId: cliId,
         clienteNome: cli ? cli.nomeRazao : 'Cliente',
+        advogadoId: adv.id,
+        advogadoNome: adv.nome,
+        advogadoOab: advOabFormatada,
         area: document.getElementById('proc-area').value,
         polo: document.getElementById('proc-polo').value,
         status: document.getElementById('proc-status').value,
@@ -1242,26 +1541,34 @@
         criadoEm: serverTimestamp()
       };
       await addDoc(collection(db, 'processos'), payload);
-      await registrarLog('Cadastro', 'Processo', payload.numeroCnj);
+      await registrarLog('Cadastro', 'Processo', `${payload.numeroCnj} • Advogado: ${adv.nome} (${advOabFormatada})`);
       e.target.reset();
       closeModal('modal-processo');
-      showToast('Processo cadastrado!');
+      showToast('Processo cadastrado e vinculado ao advogado!');
     });
 
     window.abrirAndamentos = (procId) => {
       const p = state.processos.find(x => x.id === procId);
       if (!p) return;
+      openModal('modal-andamento');
       document.getElementById('andamento-proc-id').value = p.id;
-      document.getElementById('andamento-titulo').textContent = `Andamentos • ${p.numeroCnj}`;
+      document.getElementById('andamento-titulo').textContent = `Movimentações • ${p.numeroCnj}`;
+
+      const selectAdv = document.getElementById('andamento-advogado');
+      if (p.advogadoId && Array.from(selectAdv.options).some(o => o.value === p.advogadoId)) {
+        selectAdv.value = p.advogadoId;
+      }
+
       const list = (p.andamentos || []).slice().reverse();
       document.getElementById('lista-andamentos-modal').innerHTML = list.map(a => `
         <div class="timeline-item">
-          <div class="text-xs text-muted">${a.data} • por ${a.autor}</div>
+          <div class="text-xs text-muted">
+            ${a.data} • <strong>Advogado:</strong> ${a.advogadoNome || a.autor || '-'} ${a.advogadoOab ? '(' + a.advogadoOab + ')' : ''}
+          </div>
           <div class="text-sm font-bold">${a.descricaoCliente}</div>
           ${a.notaInterna ? `<div class="text-xs text-muted">🔒 Interno: ${a.notaInterna}</div>` : ''}
         </div>
-      `).join('') || '<p class="text-xs text-muted">Nenhum andamento registrado ainda.</p>';
-      openModal('modal-andamento');
+      `).join('') || '<p class="text-xs text-muted">Nenhuma movimentação registrada ainda.</p>';
     };
 
     document.getElementById('form-andamento').addEventListener('submit', async (e) => {
@@ -1269,18 +1576,30 @@
       const procId = document.getElementById('andamento-proc-id').value;
       const p = state.processos.find(x => x.id === procId);
       if (!p) return;
+
+      const advId = document.getElementById('andamento-advogado').value;
+      const adv = state.advogados.find(a => a.id === advId) || state.advogados.find(a => a.id === p.advogadoId);
+      if (!adv) {
+        showToast('Selecione um advogado para vincular à movimentação.');
+        return;
+      }
+
+      const advOabFormatada = formatOabLabel(adv);
       const novo = {
         data: new Date().toLocaleDateString('pt-BR'),
+        advogadoId: adv.id,
+        advogadoNome: adv.nome,
+        advogadoOab: advOabFormatada,
         descricaoCliente: document.getElementById('andamento-cliente-txt').value.trim(),
         notaInterna: document.getElementById('andamento-interno-txt').value.trim(),
-        autor: state.perfil.nome
+        autor: adv.nome
       };
       const atualizados = [...(p.andamentos || []), novo];
       await updateDoc(doc(db, 'processos', procId), { andamentos: atualizados });
-      await registrarLog('Andamento', 'Processo', `${p.numeroCnj}: ${novo.descricaoCliente}`);
+      await registrarLog('Movimentação', 'Processo', `${p.numeroCnj} • Advogado: ${adv.nome} (${advOabFormatada}) — ${novo.descricaoCliente}`);
       e.target.reset();
       closeModal('modal-andamento');
-      showToast('Andamento registrado!');
+      showToast('Movimentação registrada com vínculo do advogado!');
     });
 
     window.renderProcessos = () => {
@@ -1288,28 +1607,36 @@
       const filtrados = state.processos.filter(p =>
         p.numeroCnj?.toLowerCase().includes(termo) ||
         p.clienteNome?.toLowerCase().includes(termo) ||
+        p.advogadoNome?.toLowerCase().includes(termo) ||
+        p.advogadoOab?.toLowerCase().includes(termo) ||
         p.area?.toLowerCase().includes(termo) ||
         p.parteContraria?.toLowerCase().includes(termo)
       );
 
-      document.getElementById('lista-processos').innerHTML = filtrados.map(p => `
-        <div class="card">
-          <div class="flex justify-between items-center flex-wrap gap-1">
-            <div>
-              <span class="badge badge-info">${p.area}</span>
-              <span class="badge badge-success">${p.status}</span>
-              <strong class="text-sm"> ${p.numeroCnj}</strong>
+      document.getElementById('lista-processos').innerHTML = filtrados.map(p => {
+        const advAtual = state.advogados.find(a => a.id === p.advogadoId);
+        const nomeAdv = advAtual ? advAtual.nome : (p.advogadoNome || 'Não vinculado');
+        const oabAdv = advAtual ? formatOabLabel(advAtual) : (p.advogadoOab || '');
+        return `
+          <div class="card">
+            <div class="flex justify-between items-center flex-wrap gap-1">
+              <div>
+                <span class="badge badge-info">${p.area}</span>
+                <span class="badge badge-success">${p.status}</span>
+                <strong class="text-sm"> ${p.numeroCnj}</strong>
+              </div>
+              <span class="text-xs font-bold">${formatBRL(p.valorCausa)}</span>
             </div>
-            <span class="text-xs font-bold">${formatBRL(p.valorCausa)}</span>
+            <div class="text-sm mt-1"><strong>Cliente (${p.polo}):</strong> ${p.clienteNome} ${p.parteContraria ? ' vs ' + p.parteContraria : ''}</div>
+            <div class="text-xs mt-1"><strong>⚖️ Advogado:</strong> ${nomeAdv} ${oabAdv ? '• ' + oabAdv : ''}</div>
+            <div class="text-xs text-muted mt-1">${p.vara || 'Vara não informada'}</div>
+            <div class="flex gap-1 mt-2 flex-wrap">
+              <button class="btn-primary btn-sm" onclick="abrirAndamentos('${p.id}')">🕒 Movimentações (${(p.andamentos || []).length})</button>
+              ${p.linkTribunal ? `<a href="${p.linkTribunal}" target="_blank" style="text-decoration:none;"><button type="button" class="btn-secondary btn-sm">🌐 Abrir Tribunal</button></a>` : ''}
+            </div>
           </div>
-          <div class="text-sm mt-1"><strong>Cliente (${p.polo}):</strong> ${p.clienteNome} ${p.parteContraria ? ' vs ' + p.parteContraria : ''}</div>
-          <div class="text-xs text-muted mt-1">${p.vara || 'Vara não informada'}</div>
-          <div class="flex gap-1 mt-2 flex-wrap">
-            <button class="btn-primary btn-sm" onclick="abrirAndamentos('${p.id}')">🕒 Andamentos (${(p.andamentos || []).length})</button>
-            ${p.linkTribunal ? `<a href="${p.linkTribunal}" target="_blank" style="text-decoration:none;"><button type="button" class="btn-secondary btn-sm">🌐 Abrir Tribunal</button></a>` : ''}
-          </div>
-        </div>
-      `).join('') || '<p class="text-sm text-muted">Nenhum processo encontrado.</p>';
+        `;
+      }).join('') || '<p class="text-sm text-muted">Nenhum processo encontrado.</p>';
     };
 
     // AGENDA DE PRAZOS E AUDIÊNCIAS
@@ -1328,7 +1655,7 @@
         hora: document.getElementById('prz-hora').value,
         modalidade: document.getElementById('prz-modalidade').value,
         localOuLink: document.getElementById('prz-local').value.trim(),
-        responsavel: document.getElementById('prz-responsavel').value.trim() || state.perfil.nome,
+        responsavel: document.getElementById('prz-responsavel').value.trim() || (proc?.advogadoNome || state.perfil.nome),
         status: 'Pendente',
         criadoEm: serverTimestamp()
       };

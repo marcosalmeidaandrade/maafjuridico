@@ -12,6 +12,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="logo.png" />
   <link rel="shortcut icon" href="logo.png" />
   <link id="apple-touch-icon-link" rel="apple-touch-icon" href="logo.png" />
+  <link rel="manifest" href="manifest.json" />
   <title>MAAF Jurídico | Gestão Completa de Escritórios</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -1254,33 +1255,9 @@
     </div>
   </div>
 
-  <!-- PWA MANIFEST & SERVICE WORKER INLINE -->
+  <!-- SERVICE WORKER & INSTALAÇÃO PWA -->
   <script>
     (function configurarPwa() {
-      const iconUrl = new URL("logo.png", window.location.href).href;
-      const baseUrl = new URL("./", window.location.href).href;
-      const manifestData = {
-        name: "MAAF Jurídico",
-        short_name: "MAAF Jurídico",
-        description: "Gestão completa de processos, prazos, clientes e honorários jurídicos.",
-        id: baseUrl,
-        start_url: baseUrl,
-        scope: baseUrl,
-        display: "standalone",
-        background_color: "#0f294a",
-        theme_color: "#0f294a",
-        orientation: "any",
-        icons: [
-          { src: iconUrl, sizes: "192x192", type: "image/png", purpose: "any" },
-          { src: iconUrl, sizes: "512x512", type: "image/png", purpose: "any" }
-        ]
-      };
-      const manifestBlob = new Blob([JSON.stringify(manifestData)], { type: "application/manifest+json" });
-      const manifestLink = document.createElement("link");
-      manifestLink.rel = "manifest";
-      manifestLink.href = URL.createObjectURL(manifestBlob);
-      document.head.appendChild(manifestLink);
-
       if ("serviceWorker" in navigator && (window.location.protocol === "https:" || window.location.hostname === "localhost")) {
         const swCode = `
           self.addEventListener("install", (event) => {

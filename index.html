@@ -788,6 +788,34 @@
     </div>
   </div>
 
+  <!-- MODAL: EXCLUIR ARQUIVO / MÍDIA COM MOTIVO OBRIGATÓRIO -->
+  <div id="modal-excluir-anexo" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="flex justify-between items-center mb-2">
+        <h3>Excluir Arquivo / Mídia (Manter Histórico)</h3>
+        <button class="btn-secondary btn-sm" onclick="closeModal('modal-excluir-anexo')">✕</button>
+      </div>
+      <form id="form-excluir-anexo">
+        <input type="hidden" id="exc-anexo-proc-id" />
+        <input type="hidden" id="exc-anexo-id" />
+        <p class="text-sm mb-2" id="exc-anexo-info"></p>
+        <div class="mb-2">
+          <label>Motivo da Exclusão *</label>
+          <textarea
+            id="exc-anexo-motivo"
+            rows="3"
+            placeholder="Informe obrigatoriamente o motivo da exclusão para consulta futura..."
+            required
+          ></textarea>
+        </div>
+        <div class="flex justify-between mt-3">
+          <button type="button" class="btn-secondary" onclick="closeModal('modal-excluir-anexo')">Cancelar</button>
+          <button type="submit" class="btn-danger">Confirmar Exclusão e Registrar Motivo</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- MODAL: DESATIVAR PROCESSO COM MOVIMENTAÇÃO -->
   <div id="modal-desativar-processo" class="modal-backdrop hidden">
     <div class="modal-card">
@@ -2157,7 +2185,7 @@
       closeModal('modal-processo');
     });
 
-    // CLOUDINARY: UPLOAD E ORDEM CRONOLÓGICA POR PROCESSO
+    // CLOUDINARY: UPLOAD, EXCLUSÃO COM MOTIVO E ORDEM CRONOLÓGICA POR PROCESSO
     function resolverTipoAnexo(anexo) {
       const nomeOuUrl = `${anexo?.nomeOriginal || ''} ${anexo?.url || ''}`.toLowerCase();
       if (nomeOuUrl.includes('.pdf')) return 'documento';
@@ -2262,7 +2290,11 @@
           publicId: up.public_id || '',
           enviadoPor: state.perfil.nome || state.user?.email || 'Equipe',
           enviadoEmIso: agora.toISOString(),
-          enviadoEmFormatado: agora.toLocaleString('pt-BR')
+          enviadoEmFormatado: agora.toLocaleString('pt-BR'),
+          excluido: false,
+          motivoExclusao: '',
+          excluidoPor: '',
+          excluidoEmFormatado: ''
         };
 
         const anexosAtualizados = [...(p.anexos || []), novoAnexo];
@@ -2285,6 +2317,64 @@
       }
     });
 
+    window.solicitarExclusaoAnexo = (procId, anexoId) => {
+      const p = state.processos.find(x => x.id === procId);
+      const a = (p?.anexos || []).find(item => item.id === anexoId);
+      if (!p || !a || a.excluido) return;
+
+      document.getElementById('exc-anexo-proc-id').value = p.id;
+      document.getElementById('exc-anexo-id').value = a.id;
+      document.getElementById('exc-anexo-info').textContent =
+        `Processo ${p.numeroCnj} • Arquivo "${a.titulo}" (${a.nomeOriginal || 'sem nome'}). O registro será mantido no histórico como EXCLUÍDO para consulta futura.`;
+      document.getElementById('exc-anexo-motivo').value = '';
+      openModal('modal-excluir-anexo');
+    };
+
+    document.getElementById('form-excluir-anexo').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const procId = document.getElementById('exc-anexo-proc-id').value;
+      const anexoId = document.getElementById('exc-anexo-id').value;
+      const motivo = document.getElementById('exc-anexo-motivo').value.trim();
+
+      if (!motivo) {
+        showToast('Informe obrigatoriamente o motivo da exclusão.');
+        return;
+      }
+
+      const p = state.processos.find(x => x.id === procId);
+      if (!p) return;
+
+      const agoraFmt = new Date().toLocaleString('pt-BR');
+      const usuarioAtual = state.perfil.nome || state.user?.email || 'Sistema';
+      let anexoAlvo = null;
+
+      const anexosAtualizados = (p.anexos || []).map(item => {
+        if (item.id === anexoId) {
+          anexoAlvo = item;
+          return {
+            ...item,
+            excluido: true,
+            motivoExclusao: motivo,
+            excluidoPor: usuarioAtual,
+            excluidoEmFormatado: agoraFmt
+          };
+        }
+        return item;
+      });
+
+      await updateDoc(doc(db, 'processos', procId), { anexos: anexosAtualizados });
+      await registrarLog(
+        'Exclusão Arquivo',
+        'Processo',
+        `${p.numeroCnj} • Arquivo: "${anexoAlvo?.titulo || anexoId}" (${anexoAlvo?.nomeOriginal || '-'}) • Motivo: ${motivo}`
+      );
+
+      e.target.reset();
+      closeModal('modal-excluir-anexo');
+      showToast('Arquivo marcado como EXCLUÍDO e motivo registrado!');
+      renderListaAnexosProcesso(procId);
+    });
+
     window.renderListaAnexosProcesso = (procId) => {
       const p = state.processos.find(x => x.id === procId);
       const container = document.getElementById('lista-anexos-processo');
@@ -2300,17 +2390,33 @@
         const tipoResolvido = resolverTipoAnexo(a);
         const badgeClass = tipoResolvido === 'video' ? 'badge-warning' : tipoResolvido === 'imagem' ? 'badge-info' : 'badge-success';
         const rotuloTipo = tipoResolvido === 'video' ? '🎥 Vídeo' : tipoResolvido === 'imagem' ? '🖼️ Imagem' : '📄 Documento';
-        const previewHtml = tipoResolvido === 'imagem'
+        const estaExcluido = Boolean(a.excluido);
+
+        const previewHtml = !estaExcluido && tipoResolvido === 'imagem'
           ? `<img src="${a.url}" alt="${a.titulo}" class="anexo-preview-img" loading="lazy" />`
-          : tipoResolvido === 'video'
+          : !estaExcluido && tipoResolvido === 'video'
             ? `<video src="${a.url}" controls preload="metadata" class="anexo-preview-video"></video>`
             : '';
 
+        const acoesHtml = estaExcluido
+          ? `<div class="text-xs mt-2" style="color: var(--danger);">
+               <strong>Status: EXCLUÍDO</strong> • Motivo: ${a.motivoExclusao || '-'}
+               ${a.excluidoPor ? ` • Por: ${a.excluidoPor}` : ''}
+               ${a.excluidoEmFormatado ? ` (${a.excluidoEmFormatado})` : ''}
+             </div>`
+          : `<div class="flex gap-1 mt-2 flex-wrap">
+               <a href="${a.url}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">
+                 <button type="button" class="btn-secondary btn-sm">🔍 Consultar / Abrir</button>
+               </a>
+               <button type="button" class="btn-danger btn-sm" onclick="solicitarExclusaoAnexo('${p.id}', '${a.id}')">🗑️ Excluir</button>
+             </div>`;
+
         return `
-          <div class="card" style="padding: 12px;">
+          <div class="card ${estaExcluido ? 'card-inativo' : ''}" style="padding: 12px;">
             <div class="flex justify-between items-center flex-wrap gap-1">
               <div>
                 <span class="badge ${badgeClass}">${rotuloTipo}</span>
+                ${estaExcluido ? '<span class="badge badge-danger">EXCLUÍDO</span>' : ''}
                 <strong class="text-sm"> ${a.titulo}</strong>
               </div>
               <span class="text-xs text-muted">#${idx + 1} • ${a.enviadoEmFormatado || formatDateBR((a.enviadoEmIso || '').slice(0, 10))}</span>
@@ -2320,11 +2426,7 @@
             </div>
             ${a.observacao ? `<div class="text-xs mt-1">${a.observacao}</div>` : ''}
             ${previewHtml}
-            <div class="flex gap-1 mt-2 flex-wrap">
-              <a href="${a.url}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">
-                <button type="button" class="btn-secondary btn-sm">🔍 Consultar / Abrir</button>
-              </a>
-            </div>
+            ${acoesHtml}
           </div>
         `;
       }).join('');

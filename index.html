@@ -461,7 +461,7 @@
             <h2 style="font-size: 1.1rem;">Configurações • Cadastro de Advogados</h2>
             <p class="text-xs text-muted">Dados cadastrais de advogados vinculados obrigatoriamente a processos judiciais e movimentações.</p>
           </div>
-          <button class="btn-primary btn-sm" onclick="abrirNovoAdvogado()">+ Novo Advogado</button>
+          <button class="btn-primary btn-sm" id="btn-novo-advogado" onclick="abrirNovoAdvogado()">+ Novo Advogado</button>
         </div>
 
         <div class="mb-2">
@@ -560,9 +560,27 @@
             <input type="text" id="cli-endereco" />
           </div>
         </div>
+        <div class="grid-2 mt-1">
+          <div>
+            <label>LGPD • Dado Sensível / Sigilo</label>
+            <select id="cli-dado-sensivel">
+              <option value="padrao">Dados Pessoais Comuns</option>
+              <option value="sensivel">Dado Sensível / Saúde / Família / Biometria (LGPD)</option>
+            </select>
+          </div>
+          <div>
+            <label>Base Legal / Finalidade (LGPD)</label>
+            <select id="cli-base-legal">
+              <option value="Execução de contrato / Mandato judicial (Art. 7º, V e Art. 11, II, d)">Execução de contrato / Mandato judicial</option>
+              <option value="Consentimento específico e destacado do titular">Consentimento do titular</option>
+              <option value="Cumprimento de obrigação legal ou regulatória">Obrigação legal / regulatória</option>
+            </select>
+          </div>
+        </div>
         <div class="mt-1">
           <label>Link Pasta/Documentos (Cloudinary / Drive)</label>
           <input type="url" id="cli-doc-url" placeholder="https://..." />
+          <div class="text-xs text-muted mt-1">🔒 LGPD e Sigilo: compartilhe links de documentos apenas com pessoas autorizadas e evite exposição pública indevida.</div>
         </div>
         <div class="mt-1">
           <label>Observações / Relato Inicial</label>
@@ -787,6 +805,24 @@
             <input type="url" id="proc-link" placeholder="https://..." />
           </div>
         </div>
+        <div class="grid-2 mt-1">
+          <div>
+            <label>Sigilo / Segredo de Justiça</label>
+            <select id="proc-sigilo">
+              <option value="publico">Público / Regra Geral</option>
+              <option value="segredo">Segredo de Justiça / Dado Sensível (LGPD)</option>
+            </select>
+          </div>
+          <div>
+            <label>Base Legal / Finalidade (LGPD)</label>
+            <select id="proc-base-legal">
+              <option value="Execução de contrato / Mandato judicial (Art. 7º, V e Art. 11, II, d)">Execução de contrato / Mandato judicial</option>
+              <option value="Exercício regular de direitos em processo judicial">Exercício regular de direitos em processo</option>
+              <option value="Consentimento específico e destacado do titular">Consentimento do titular</option>
+            </select>
+          </div>
+        </div>
+        <div class="text-xs text-muted mt-1">🔒 LGPD e Sigilo: evite encaminhar links de autos em segredo de justiça ou documentos sensíveis por canais não autorizados.</div>
         <div id="proc-conflito-alerta" class="card mt-1 hidden" style="background: var(--warning-bg); border-color: var(--warning); padding: 10px;">
           <div class="text-xs font-bold" style="color: var(--warning);">⚠️ Possível Conflito de Interesses Identificado</div>
           <div id="proc-conflito-texto" class="text-xs mt-1"></div>
@@ -1089,6 +1125,34 @@
         <h3>📋 Logs de Auditoria do Escritório</h3>
         <button class="btn-secondary btn-sm" onclick="closeModal('modal-logs')">✕</button>
       </div>
+      <div class="grid-2 mb-2">
+        <div>
+          <label>Filtrar por Usuário</label>
+          <input type="text" id="log-filtro-usuario" placeholder="Nome ou e-mail..." oninput="renderLogsFiltrados()" />
+        </div>
+        <div>
+          <label>Filtrar por Módulo / Entidade</label>
+          <select id="log-filtro-entidade" onchange="renderLogsFiltrados()">
+            <option value="">Todos os módulos</option>
+            <option value="Cliente">Cliente</option>
+            <option value="Processo">Processo</option>
+            <option value="Advogado">Advogado</option>
+            <option value="Usuário">Usuário</option>
+            <option value="Financeiro">Financeiro</option>
+            <option value="Prazo/Agenda">Prazo/Agenda</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid-2 mb-2">
+        <div>
+          <label>Data Inicial</label>
+          <input type="date" id="log-filtro-inicio" onchange="renderLogsFiltrados()" />
+        </div>
+        <div>
+          <label>Data Final</label>
+          <input type="date" id="log-filtro-fim" onchange="renderLogsFiltrados()" />
+        </div>
+      </div>
       <div id="lista-logs" class="text-xs"></div>
     </div>
   </div>
@@ -1221,9 +1285,19 @@
       processos: [],
       prazos: [],
       financeiro: [],
+      logsCache: [],
       filtroAgenda: 'todos',
       ordemAnexos: 'desc'
     };
+
+    function isSocio() {
+      return (state.perfil?.perfil || 'socio') === 'socio';
+    }
+
+    function isSocioOrAdvogado() {
+      const p = state.perfil?.perfil || 'socio';
+      return p === 'socio' || p === 'advogado';
+    }
 
     // GRAVAÇÃO DIRETA E CONFIRMADA NO FIREBASE FIRESTORE
     async function gravarNoFirestore(operacaoFn, descricaoErro = 'Falha ao gravar no Firebase.') {
@@ -1591,12 +1665,16 @@
       }
     };
 
-    async function registrarLog(acao, entidade, detalhes) {
+    async function registrarLog(acao, entidade, detalhes, entidadeId = '') {
       try {
         await addDoc(collection(db, 'logs_auditoria'), {
+          usuarioUid: state.user?.uid || '',
           usuarioNome: state.perfil.nome || state.user?.email || 'Sistema',
+          usuarioEmail: state.perfil.email || state.user?.email || '',
+          usuarioPerfil: state.perfil.perfil || 'socio',
           acao,
           entidade,
+          entidadeId,
           detalhes,
           criadoEm: serverTimestamp()
         });
@@ -1673,8 +1751,10 @@
       document.getElementById('user-info-bar').textContent = `${state.perfil.nome} (${perfilAtual.toUpperCase()})`;
       if (perfilAtual === 'estagiario') {
         document.getElementById('btn-logs').classList.add('hidden');
+        document.getElementById('btn-novo-advogado')?.classList.add('hidden');
       } else {
         document.getElementById('btn-logs').classList.remove('hidden');
+        document.getElementById('btn-novo-advogado')?.classList.remove('hidden');
       }
 
       const secUsuarios = document.getElementById('secao-usuarios-config');
@@ -1703,10 +1783,12 @@
         renderProcessos();
       });
 
-      onSnapshot(query(collection(db, 'usuarios'), orderBy('nome')), (snap) => {
-        state.usuarios = snap.docs.map(d => ({ id: d.id, ativo: d.data().ativo !== false, ...d.data() }));
-        renderUsuarios();
-      });
+      if (isSocio()) {
+        onSnapshot(query(collection(db, 'usuarios'), orderBy('nome')), (snap) => {
+          state.usuarios = snap.docs.map(d => ({ id: d.id, ativo: d.data().ativo !== false, ...d.data() }));
+          renderUsuarios();
+        });
+      }
 
       onSnapshot(query(collection(db, 'processos'), orderBy('numeroCnj')), (snap) => {
         state.processos = snap.docs.map(d => ({ id: d.id, ativo: d.data().ativo !== false, anexos: d.data().anexos || [], ...d.data() }));
@@ -1733,6 +1815,10 @@
 
     // CONFIGURAÇÕES: GESTÃO DE USUÁRIOS
     window.abrirNovoUsuario = () => {
+      if (!isSocio()) {
+        showToast('Apenas usuários com perfil SÓCIO podem cadastrar usuários.');
+        return;
+      }
       document.getElementById('form-usuario').reset();
       document.getElementById('usr-edit-id').value = '';
       document.getElementById('usr-perfil').value = 'advogado';
@@ -1743,6 +1829,10 @@
     };
 
     window.editarUsuario = (id) => {
+      if (!isSocio()) {
+        showToast('Apenas usuários com perfil SÓCIO podem editar usuários.');
+        return;
+      }
       const u = state.usuarios.find(x => x.id === id);
       if (!u) return;
       document.getElementById('usr-edit-id').value = u.id;
@@ -1757,7 +1847,7 @@
 
     document.getElementById('form-usuario').addEventListener('submit', async (e) => {
       e.preventDefault();
-      if ((state.perfil.perfil || 'socio') !== 'socio') {
+      if (!isSocio()) {
         showToast('Apenas usuários com perfil SÓCIO podem gerenciar usuários.');
         return;
       }
@@ -1778,14 +1868,14 @@
             () => updateDoc(doc(db, 'usuarios', editId), { ...payload, atualizadoEm: serverTimestamp() }),
             'Falha ao atualizar usuário no Firebase.'
           );
-          await registrarLog('Edição', 'Usuário', `${payload.nome} (${payload.email}) • Perfil: ${payload.perfil.toUpperCase()}`);
+          await registrarLog('Edição', 'Usuário', `${payload.nome} (${payload.email}) • Perfil: ${payload.perfil.toUpperCase()}`, editId);
           showToast('Usuário atualizado no Firebase!');
         } else {
-          await gravarNoFirestore(
+          const ref = await gravarNoFirestore(
             () => addDoc(collection(db, 'usuarios'), { ...payload, criadoEm: serverTimestamp() }),
             'Falha ao cadastrar usuário no Firebase.'
           );
-          await registrarLog('Cadastro', 'Usuário', `${payload.nome} (${payload.email}) • Perfil: ${payload.perfil.toUpperCase()}`);
+          await registrarLog('Cadastro', 'Usuário', `${payload.nome} (${payload.email}) • Perfil: ${payload.perfil.toUpperCase()}`, ref.id);
           showToast('Usuário gravado no Firebase!');
         }
 
@@ -1796,7 +1886,7 @@
     });
 
     window.alternarStatusUsuario = async (id) => {
-      if ((state.perfil.perfil || 'socio') !== 'socio') {
+      if (!isSocio()) {
         showToast('Apenas usuários com perfil SÓCIO podem alterar usuários.');
         return;
       }
@@ -1808,7 +1898,7 @@
           () => updateDoc(doc(db, 'usuarios', id), { ativo: novoStatus, atualizadoEm: serverTimestamp() }),
           'Falha ao alterar situação do usuário no Firebase.'
         );
-        await registrarLog(novoStatus ? 'Ativação' : 'Inativação', 'Usuário', `${u.nome} (${u.email})`);
+        await registrarLog(novoStatus ? 'Ativação' : 'Inativação', 'Usuário', `${u.nome} (${u.email})`, id);
         showToast(`Usuário marcado como ${novoStatus ? 'ATIVO' : 'INATIVO'} no Firebase.`);
       } catch (_) {}
     };
@@ -1905,6 +1995,10 @@
 
     // CONFIGURAÇÕES: ADVOGADOS PARA PROCESSOS JUDICIAIS
     window.abrirNovoAdvogado = () => {
+      if (!isSocioOrAdvogado()) {
+        showToast('Perfil sem permissão para cadastrar advogados.');
+        return;
+      }
       document.getElementById('form-advogado').reset();
       document.getElementById('adv-edit-id').value = '';
       document.getElementById('adv-cpf-status').textContent = '';
@@ -1917,6 +2011,10 @@
     };
 
     window.editarAdvogado = (id) => {
+      if (!isSocioOrAdvogado()) {
+        showToast('Perfil sem permissão para editar advogados.');
+        return;
+      }
       const a = state.advogados.find(x => x.id === id);
       if (!a) return;
       document.getElementById('adv-edit-id').value = a.id;
@@ -1951,6 +2049,10 @@
 
     document.getElementById('form-advogado').addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (!isSocioOrAdvogado()) {
+        showToast('Perfil sem permissão para salvar advogados.');
+        return;
+      }
       const cpfVal = document.getElementById('adv-cpf').value.trim();
       if (!validarCpfDigitos(cpfVal)) {
         showToast('CPF do advogado inválido. Confira os números.');
@@ -1977,14 +2079,14 @@
             () => updateDoc(doc(db, 'advogados', editId), { ...payload, atualizadoEm: serverTimestamp() }),
             'Falha ao atualizar advogado no Firebase.'
           );
-          await registrarLog('Edição', 'Advogado', `${payload.nome} (${formatOabLabel(payload)})`);
+          await registrarLog('Edição', 'Advogado', `${payload.nome} (${formatOabLabel(payload)})`, editId);
           showToast('Dados do advogado gravados no Firebase!');
         } else {
-          await gravarNoFirestore(
+          const ref = await gravarNoFirestore(
             () => addDoc(collection(db, 'advogados'), { ...payload, criadoEm: serverTimestamp() }),
             'Falha ao cadastrar advogado no Firebase.'
           );
-          await registrarLog('Cadastro', 'Advogado', `${payload.nome} (${formatOabLabel(payload)})`);
+          await registrarLog('Cadastro', 'Advogado', `${payload.nome} (${formatOabLabel(payload)})`, ref.id);
           showToast('Advogado gravado no Firebase!');
         }
 
@@ -1996,6 +2098,10 @@
     });
 
     window.alternarStatusAdvogado = async (id) => {
+      if (!isSocioOrAdvogado()) {
+        showToast('Perfil sem permissão para alterar situação de advogados.');
+        return;
+      }
       const adv = state.advogados.find(a => a.id === id);
       if (!adv) return;
       const novoStatus = adv.ativo === false;
@@ -2004,7 +2110,7 @@
           () => updateDoc(doc(db, 'advogados', id), { ativo: novoStatus, atualizadoEm: serverTimestamp() }),
           'Falha ao alterar situação do advogado no Firebase.'
         );
-        await registrarLog(novoStatus ? 'Ativação' : 'Inativação', 'Advogado', `${adv.nome} (${formatOabLabel(adv)})`);
+        await registrarLog(novoStatus ? 'Ativação' : 'Inativação', 'Advogado', `${adv.nome} (${formatOabLabel(adv)})`, id);
         showToast(`Advogado marcado como ${novoStatus ? 'ATIVO' : 'INATIVO'} no Firebase.`);
       } catch (_) {}
     };
@@ -2020,6 +2126,7 @@
 
       const el = document.getElementById('lista-advogados');
       if (!el) return;
+      const podeGerir = isSocioOrAdvogado();
       el.innerHTML = filtrados.map(a => {
         const estaAtivo = a.ativo !== false;
         return `
@@ -2035,20 +2142,24 @@
             <div class="text-xs text-muted mt-1">
               ✉️ ${a.email || '-'} • 📞 ${a.telefone || '-'}${a.endereco ? ' • 📍 ' + a.endereco : ''}
             </div>
-            <div class="flex gap-1 mt-2 flex-wrap">
-              <button class="btn-secondary btn-sm" onclick="editarAdvogado('${a.id}')">✏️ Editar</button>
-              <button class="btn-secondary btn-sm" onclick="alternarStatusAdvogado('${a.id}')">${estaAtivo ? 'Inativar' : 'Ativar'}</button>
-            </div>
+            ${podeGerir ? `
+              <div class="flex gap-1 mt-2 flex-wrap">
+                <button class="btn-secondary btn-sm" onclick="editarAdvogado('${a.id}')">✏️ Editar</button>
+                <button class="btn-secondary btn-sm" onclick="alternarStatusAdvogado('${a.id}')">${estaAtivo ? 'Inativar' : 'Ativar'}</button>
+              </div>
+            ` : ''}
           </div>
         `;
       }).join('') || '<p class="text-sm text-muted">Nenhum advogado cadastrado ainda. Clique em "+ Novo Advogado" para iniciar.</p>';
     };
 
-    // CLIENTES (CRM, EDIÇÃO, LOGS E EXCLUSÃO SEGURA)
+    // CLIENTES (CRM, EDIÇÃO, LGPD, LOGS E EXCLUSÃO SEGURA)
     window.abrirNovoCliente = () => {
       document.getElementById('form-cliente').reset();
       document.getElementById('cli-edit-id').value = '';
       document.getElementById('cli-ativo').value = 'true';
+      document.getElementById('cli-dado-sensivel').value = 'padrao';
+      document.getElementById('cli-base-legal').value = 'Execução de contrato / Mandato judicial (Art. 7º, V e Art. 11, II, d)';
       document.getElementById('cli-doc-status').textContent = '';
       document.getElementById('cli-conflito-alerta').classList.add('hidden');
       document.getElementById('modal-cliente-titulo').textContent = 'Cadastro de Cliente (CRM)';
@@ -2071,6 +2182,8 @@
       document.getElementById('cli-email').value = c.email || '';
       document.getElementById('cli-cep').value = c.cep || '';
       document.getElementById('cli-endereco').value = c.endereco || '';
+      document.getElementById('cli-dado-sensivel').value = c.dadoSensivel || 'padrao';
+      document.getElementById('cli-base-legal').value = c.baseLegal || 'Execução de contrato / Mandato judicial (Art. 7º, V e Art. 11, II, d)';
       document.getElementById('cli-doc-url').value = c.docUrl || '';
       document.getElementById('cli-obs').value = c.observacoes || '';
       document.getElementById('modal-cliente-titulo').textContent = `Editar Cliente • ${c.nomeRazao}`;
@@ -2092,6 +2205,8 @@
         ['email', 'E-mail'],
         ['cep', 'CEP'],
         ['endereco', 'Endereço'],
+        ['dadoSensivel', 'Dado Sensível'],
+        ['baseLegal', 'Base Legal'],
         ['docUrl', 'Link Anexos'],
         ['observacoes', 'Observações']
       ];
@@ -2142,6 +2257,8 @@
         email: document.getElementById('cli-email').value.trim(),
         cep: document.getElementById('cli-cep').value.trim(),
         endereco: document.getElementById('cli-endereco').value.trim(),
+        dadoSensivel: document.getElementById('cli-dado-sensivel').value,
+        baseLegal: document.getElementById('cli-base-legal').value,
         docUrl: document.getElementById('cli-doc-url').value.trim(),
         observacoes: document.getElementById('cli-obs').value.trim()
       };
@@ -2152,7 +2269,7 @@
           `ALERTA DE CONFLITO / DUPLICIDADE:\n\n${conflitos.join('\n')}\n\nDeseja prosseguir mesmo assim?`
         );
         if (!prosseguir) return;
-        await registrarLog('Alerta Conflito', 'Cliente', `${payload.nomeRazao} — ${conflitos.join(' | ')}`);
+        await registrarLog('Alerta Conflito', 'Cliente', `${payload.nomeRazao} — ${conflitos.join(' | ')}`, editId);
       }
 
       try {
@@ -2163,14 +2280,14 @@
             'Falha ao atualizar cliente no Firebase.'
           );
           const resumoDiff = descreverAlteracoesCliente(anterior, payload);
-          await registrarLog('Edição', 'Cliente', `${payload.nomeRazao} — ${resumoDiff}`);
+          await registrarLog('Edição', 'Cliente', `${payload.nomeRazao} — ${resumoDiff}`, editId);
           showToast('Cliente atualizado no Firebase!');
         } else {
-          await gravarNoFirestore(
+          const ref = await gravarNoFirestore(
             () => addDoc(collection(db, 'clientes'), { ...payload, criadoEm: serverTimestamp() }),
             'Falha ao cadastrar cliente no Firebase.'
           );
-          await registrarLog('Cadastro', 'Cliente', `${payload.nomeRazao} (${payload.cpfCnpj})`);
+          await registrarLog('Cadastro', 'Cliente', `${payload.nomeRazao} (${payload.cpfCnpj}) • Base LGPD: ${payload.baseLegal}`, ref.id);
           showToast('Cliente gravado no Firebase!');
         }
 
@@ -2201,10 +2318,15 @@
               () => updateDoc(doc(db, 'clientes', id), { ativo: false, desativadoEm: serverTimestamp() }),
               'Falha ao desativar cliente no Firebase.'
             );
-            await registrarLog('Desativação', 'Cliente', `${cliente.nomeRazao} (${processosVinculados.length} processo(s) vinculado(s))`);
+            await registrarLog('Desativação', 'Cliente', `${cliente.nomeRazao} (${processosVinculados.length} processo(s) vinculado(s))`, id);
             showToast('Cliente marcado como INATIVO no Firebase.');
           } catch (_) {}
         }
+        return;
+      }
+
+      if (!isSocio()) {
+        showToast('Apenas usuários com perfil SÓCIO podem excluir cadastros definitivamente.');
         return;
       }
 
@@ -2216,7 +2338,7 @@
           () => deleteDoc(doc(db, 'clientes', id)),
           'Falha ao excluir cliente no Firebase.'
         );
-        await registrarLog('Exclusão', 'Cliente', `${cliente.nomeRazao} (${cliente.cpfCnpj || 'sem documento'})`);
+        await registrarLog('Exclusão', 'Cliente', `${cliente.nomeRazao} (${cliente.cpfCnpj || 'sem documento'})`, id);
         showToast('Cliente excluído no Firebase!');
       } catch (_) {}
     };
@@ -2248,17 +2370,20 @@
       document.getElementById('lista-clientes').innerHTML = filtrados.map(c => {
         const zap = (c.telefone || '').replace(/\D/g, '');
         const estaAtivo = c.ativo !== false;
+        const ehSensivel = c.dadoSensivel === 'sensivel';
         return `
           <div class="card ${!estaAtivo ? 'card-inativo' : ''}">
             <div class="flex justify-between items-center flex-wrap gap-1">
               <div>
                 <span class="badge badge-info">${c.tipoPessoa}</span>
                 <span class="badge ${estaAtivo ? 'badge-success' : 'badge-danger'}">${estaAtivo ? 'ATIVO' : 'INATIVO'}</span>
+                ${ehSensivel ? '<span class="badge badge-warning">LGPD • DADO SENSÍVEL</span>' : ''}
                 <strong> ${c.nomeRazao}</strong>
               </div>
               <span class="text-xs text-muted">${c.cpfCnpj}</span>
             </div>
             <div class="text-xs text-muted mt-1">📞 ${c.telefone} ${c.endereco ? '• 📍 ' + c.endereco : ''}</div>
+            ${c.baseLegal ? `<div class="text-xs text-muted mt-1">🛡️ Base legal: ${c.baseLegal}</div>` : ''}
             <div class="flex gap-1 mt-2 flex-wrap">
               <button class="btn-secondary btn-sm" onclick="editarCliente('${c.id}')">✏️ Editar</button>
               <button class="btn-danger btn-sm" onclick="excluirCliente('${c.id}')">🗑️ Excluir</button>
@@ -2282,6 +2407,8 @@
       document.getElementById('form-processo').reset();
       document.getElementById('proc-edit-id').value = '';
       document.getElementById('proc-ativo').value = 'true';
+      document.getElementById('proc-sigilo').value = 'publico';
+      document.getElementById('proc-base-legal').value = 'Execução de contrato / Mandato judicial (Art. 7º, V e Art. 11, II, d)';
       document.getElementById('proc-cnj-status').textContent = '';
       document.getElementById('proc-conflito-alerta').classList.add('hidden');
       document.getElementById('modal-processo-titulo').textContent = 'Cadastro de Processo';
@@ -2304,6 +2431,8 @@
       document.getElementById('proc-valor').value = p.valorCausa ?? '';
       document.getElementById('proc-contraria').value = p.parteContraria || '';
       document.getElementById('proc-link').value = p.linkTribunal || '';
+      document.getElementById('proc-sigilo').value = p.sigiloJustica || 'publico';
+      document.getElementById('proc-base-legal').value = p.baseLegal || 'Execução de contrato / Mandato judicial (Art. 7º, V e Art. 11, II, d)';
 
       const selCli = document.getElementById('proc-cliente');
       if (p.clienteId && Array.from(selCli.options).some(o => o.value === p.clienteId)) {
@@ -2343,6 +2472,8 @@
         ['vara', 'Vara'],
         ['valorCausa', 'Valor da Causa'],
         ['parteContraria', 'Parte Contrária'],
+        ['sigiloJustica', 'Sigilo'],
+        ['baseLegal', 'Base Legal'],
         ['linkTribunal', 'Link Tribunal']
       ];
       const diffs = [];
@@ -2388,7 +2519,7 @@
           `ALERTA DE CONFLITO / DUPLICIDADE:\n\n${conflitos.join('\n')}\n\nDeseja prosseguir mesmo assim?`
         );
         if (!prosseguir) return;
-        await registrarLog('Alerta Conflito', 'Processo', `${numeroCnj} — ${conflitos.join(' | ')}`);
+        await registrarLog('Alerta Conflito', 'Processo', `${numeroCnj} — ${conflitos.join(' | ')}`, editId);
       }
 
       const ativoNovo = document.getElementById('proc-ativo').value === 'true';
@@ -2407,6 +2538,8 @@
         valorCausa: Number(document.getElementById('proc-valor').value || 0),
         parteContraria,
         parteContrariaCpfCnpj: anterior?.parteContrariaCpfCnpj || '',
+        sigiloJustica: document.getElementById('proc-sigilo').value,
+        baseLegal: document.getElementById('proc-base-legal').value,
         linkTribunal: document.getElementById('proc-link').value.trim()
       };
 
@@ -2417,14 +2550,14 @@
             'Falha ao atualizar processo no Firebase.'
           );
           const resumoDiff = descreverAlteracoesProcesso(anterior || {}, payload);
-          await registrarLog('Edição', 'Processo', `${payload.numeroCnj} — ${resumoDiff}`);
+          await registrarLog('Edição', 'Processo', `${payload.numeroCnj} — ${resumoDiff}`, editId);
           showToast('Processo atualizado no Firebase!');
         } else {
-          await gravarNoFirestore(
+          const ref = await gravarNoFirestore(
             () => addDoc(collection(db, 'processos'), { ...payload, andamentos: [], anexos: [], criadoEm: serverTimestamp() }),
             'Falha ao cadastrar processo no Firebase.'
           );
-          await registrarLog('Cadastro', 'Processo', `${payload.numeroCnj} • Advogado: ${advogadoNome} (${advogadoOab})`);
+          await registrarLog('Cadastro', 'Processo', `${payload.numeroCnj} • Advogado: ${advogadoNome} (${advogadoOab})`, ref.id);
           showToast('Processo gravado no Firebase!');
         }
 
@@ -2560,7 +2693,8 @@
         await registrarLog(
           'Upload Cloudinary',
           'Processo',
-          `${p.numeroCnj} • ${novoAnexo.tipoArquivo.toUpperCase()}: "${novoAnexo.titulo}" (${novoAnexo.nomeOriginal})`
+          `${p.numeroCnj} • ${novoAnexo.tipoArquivo.toUpperCase()}: "${novoAnexo.titulo}" (${novoAnexo.nomeOriginal})`,
+          procId
         );
 
         e.target.reset();
@@ -2628,7 +2762,8 @@
         await registrarLog(
           'Exclusão Arquivo',
           'Processo',
-          `${p.numeroCnj} • Arquivo: "${anexoAlvo?.titulo || anexoId}" (${anexoAlvo?.nomeOriginal || '-'}) • Motivo: ${motivo}`
+          `${p.numeroCnj} • Arquivo: "${anexoAlvo?.titulo || anexoId}" (${anexoAlvo?.nomeOriginal || '-'}) • Motivo: ${motivo}`,
+          procId
         );
 
         e.target.reset();
@@ -2709,6 +2844,11 @@
         return;
       }
 
+      if (!isSocio()) {
+        showToast('Apenas usuários com perfil SÓCIO podem excluir processos definitivamente.');
+        return;
+      }
+
       const confirmar = confirm(`Deseja excluir permanentemente o processo ${p.numeroCnj}? Não há movimentações registradas neste processo.`);
       if (!confirmar) return;
 
@@ -2717,7 +2857,7 @@
           () => deleteDoc(doc(db, 'processos', id)),
           'Falha ao excluir processo no Firebase.'
         );
-        await registrarLog('Exclusão', 'Processo', `${p.numeroCnj} • Cliente: ${p.clienteNome} • Advogado: ${p.advogadoNome || '-'}`);
+        await registrarLog('Exclusão', 'Processo', `${p.numeroCnj} • Cliente: ${p.clienteNome} • Advogado: ${p.advogadoNome || '-'}`, id);
         showToast('Processo excluído no Firebase!');
       } catch (_) {}
     };
@@ -2743,7 +2883,8 @@
         await registrarLog(
           'Desativação',
           'Processo',
-          `${p.numeroCnj} (${p.clienteNome}) • ${(p.andamentos || []).length} movimentação(ões) • Motivo: ${motivo}`
+          `${p.numeroCnj} (${p.clienteNome}) • ${(p.andamentos || []).length} movimentação(ões) • Motivo: ${motivo}`,
+          id
         );
 
         e.target.reset();
@@ -2816,7 +2957,7 @@
           () => updateDoc(doc(db, 'processos', procId), { andamentos: atualizados }),
           'Falha ao gravar movimentação no Firebase.'
         );
-        await registrarLog('Movimentação', 'Processo', `${p.numeroCnj} • Advogado: ${advogadoNome} (${advOabFormatada}) — ${novo.descricaoCliente}`);
+        await registrarLog('Movimentação', 'Processo', `${p.numeroCnj} • Advogado: ${advogadoNome} (${advOabFormatada}) — ${novo.descricaoCliente}`, procId);
         e.target.reset();
         atualizarContadorNotaInterna();
         closeModal('modal-andamento');
@@ -2847,6 +2988,7 @@
         const oabAdv = advAtual ? formatOabLabel(advAtual) : (p.advogadoOab || '');
         const estaAtivo = p.ativo !== false;
         const qtdAnexos = (p.anexos || []).length;
+        const emSegredo = p.sigiloJustica === 'segredo';
         return `
           <div class="card ${!estaAtivo ? 'card-inativo' : ''}">
             <div class="flex justify-between items-center flex-wrap gap-1">
@@ -2854,13 +2996,14 @@
                 <span class="badge badge-info">${p.area}</span>
                 <span class="badge badge-success">${p.status}</span>
                 <span class="badge ${estaAtivo ? 'badge-success' : 'badge-danger'}">${estaAtivo ? 'ATIVO' : 'INATIVO'}</span>
+                ${emSegredo ? '<span class="badge badge-warning">SEGREDO DE JUSTIÇA</span>' : ''}
                 <strong class="text-sm"> ${p.numeroCnj}</strong>
               </div>
               <span class="text-xs font-bold">${formatBRL(p.valorCausa)}</span>
             </div>
             <div class="text-sm mt-1"><strong>Cliente (${p.polo}):</strong> ${p.clienteNome} ${p.parteContraria ? ' vs ' + p.parteContraria : ''}</div>
             <div class="text-xs mt-1"><strong>⚖️ Advogado:</strong> ${nomeAdv} ${oabAdv ? '• ' + oabAdv : ''}</div>
-            <div class="text-xs text-muted mt-1">${p.vara || 'Vara não informada'}</div>
+            <div class="text-xs text-muted mt-1">${p.vara || 'Vara não informada'}${p.baseLegal ? ' • 🛡️ ' + p.baseLegal : ''}</div>
             ${!estaAtivo && p.motivoDesativacao ? `<div class="text-xs mt-1" style="color: var(--danger);"><strong>Motivo da desativação:</strong> ${p.motivoDesativacao}</div>` : ''}
             <div class="flex gap-1 mt-2 flex-wrap">
               <button class="btn-secondary btn-sm" onclick="editarProcesso('${p.id}')">✏️ Editar</button>
@@ -2896,11 +3039,11 @@
       };
 
       try {
-        await gravarNoFirestore(
+        const ref = await gravarNoFirestore(
           () => addDoc(collection(db, 'prazos_audiencias'), payload),
           'Falha ao gravar compromisso na agenda no Firebase.'
         );
-        await registrarLog('Agendamento', payload.tipo, `${payload.titulo} (${formatDateBR(payload.dataVencimento)})`);
+        await registrarLog('Agendamento', 'Prazo/Agenda', `${payload.tipo}: ${payload.titulo} (${formatDateBR(payload.dataVencimento)})`, ref.id);
         e.target.reset();
         closeModal('modal-prazo');
         showToast('Compromisso gravado no Firebase!');
@@ -2913,7 +3056,7 @@
           () => updateDoc(doc(db, 'prazos_audiencias', id), { status: 'Concluído' }),
           'Falha ao concluir prazo no Firebase.'
         );
-        await registrarLog('Conclusão', 'Prazo/Agenda', id);
+        await registrarLog('Conclusão', 'Prazo/Agenda', id, id);
         showToast('Marcado como concluído no Firebase!');
       } catch (_) {}
     };
@@ -2989,11 +3132,11 @@
       };
 
       try {
-        await gravarNoFirestore(
+        const ref = await gravarNoFirestore(
           () => addDoc(collection(db, 'financeiro_lancamentos'), payload),
           'Falha ao gravar lançamento financeiro no Firebase.'
         );
-        await registrarLog('Financeiro', payload.categoria, `${payload.descricao} (${formatBRL(payload.valor)})`);
+        await registrarLog('Financeiro', payload.categoria, `${payload.descricao} (${formatBRL(payload.valor)})`, ref.id);
         e.target.reset();
         closeModal('modal-financeiro');
         showToast('Lançamento financeiro gravado no Firebase!');
@@ -3006,7 +3149,7 @@
           () => updateDoc(doc(db, 'financeiro_lancamentos', id), { status: 'Pago' }),
           'Falha ao confirmar pagamento no Firebase.'
         );
-        await registrarLog('Baixa Pagamento', 'Financeiro', id);
+        await registrarLog('Baixa Pagamento', 'Financeiro', id, id);
         showToast('Pagamento confirmado no Firebase!');
       } catch (_) {}
     };
@@ -3058,21 +3201,59 @@
       win.print();
     };
 
-    // LOGS
+    // LOGS COM FILTROS POR USUÁRIO, MÓDULO E PERÍODO
     window.openLogsModal = async () => {
+      if ((state.perfil?.perfil || 'socio') === 'estagiario') {
+        showToast('Perfil estagiário não possui acesso aos logs de auditoria.');
+        return;
+      }
       openModal('modal-logs');
-      const snap = await getDocsSafeLogs();
-      document.getElementById('lista-logs').innerHTML = snap.map(l => `
-        <div style="padding: 6px 0; border-bottom: 1px solid var(--border);">
-          <strong>${l.usuarioNome}</strong> • ${l.acao} (${l.entidade}): ${l.detalhes}
-        </div>
-      `).join('') || 'Sem registros recentes.';
+      state.logsCache = await getDocsSafeLogs();
+      renderLogsFiltrados();
+    };
+
+    window.renderLogsFiltrados = () => {
+      const filtroUsr = (document.getElementById('log-filtro-usuario')?.value || '').trim().toLowerCase();
+      const filtroEnt = document.getElementById('log-filtro-entidade')?.value || '';
+      const dtIni = document.getElementById('log-filtro-inicio')?.value || '';
+      const dtFim = document.getElementById('log-filtro-fim')?.value || '';
+
+      const tsIni = dtIni ? new Date(`${dtIni}T00:00:00`).getTime() : null;
+      const tsFim = dtFim ? new Date(`${dtFim}T23:59:59`).getTime() : null;
+
+      const filtrados = (state.logsCache || []).filter(l => {
+        if (filtroUsr) {
+          const alvo = `${l.usuarioNome || ''} ${l.usuarioEmail || ''}`.toLowerCase();
+          if (!alvo.includes(filtroUsr)) return false;
+        }
+        if (filtroEnt && l.entidade !== filtroEnt) return false;
+        const dtLog = l.criadoEm?.toDate ? l.criadoEm.toDate() : null;
+        if (dtLog) {
+          const ms = dtLog.getTime();
+          if (tsIni && ms < tsIni) return false;
+          if (tsFim && ms > tsFim) return false;
+        }
+        return true;
+      });
+
+      document.getElementById('lista-logs').innerHTML = filtrados.map(l => {
+        const dtStr = l.criadoEm?.toDate ? l.criadoEm.toDate().toLocaleString('pt-BR') : '';
+        return `
+          <div style="padding: 6px 0; border-bottom: 1px solid var(--border);">
+            <strong>${l.usuarioNome || 'Sistema'}</strong>
+            ${l.usuarioPerfil ? `<span class="badge badge-info">${String(l.usuarioPerfil).toUpperCase()}</span>` : ''}
+            • ${l.acao} (${l.entidade}${l.entidadeId ? ' #' + l.entidadeId : ''})
+            ${dtStr ? `<span class="text-muted"> • ${dtStr}</span>` : ''}:
+            ${l.detalhes}
+          </div>
+        `;
+      }).join('') || 'Sem registros correspondentes aos filtros.';
     };
 
     async function getDocsSafeLogs() {
-      const q = query(collection(db, 'logs_auditoria'), orderBy('criadoEm', 'desc'), limit(25));
+      const q = query(collection(db, 'logs_auditoria'), orderBy('criadoEm', 'desc'), limit(60));
       const s = await getDocs(q);
-      return s.docs.map(d => d.data());
+      return s.docs.map(d => ({ id: d.id, ...d.data() }));
     }
   </script>
 </body>

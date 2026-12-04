@@ -1103,10 +1103,10 @@
       };
     });
 
-    // CONFIGURAÇÃO DO CLOUDINARY (ajuste cloudName e uploadPreset conforme sua conta)
+    // CONFIGURAÇÃO DO CLOUDINARY
     const CLOUDINARY_CONFIG = {
-      cloudName: "maaf_juridico_cloud",
-      uploadPreset: "maaf_juridico_unsigned",
+      cloudName: "ortti51a",
+      uploadPreset: "maafjuridico",
       folder: "maaf_juridico/processos"
     };
 
@@ -2196,8 +2196,8 @@
     }
 
     async function enviarArquivoParaCloudinary(file, procId) {
-      if (!CLOUDINARY_CONFIG.cloudName || !CLOUDINARY_CONFIG.uploadPreset || CLOUDINARY_CONFIG.cloudName === 'maaf_juridico_cloud') {
-        throw new Error('Configure CLOUDINARY_CONFIG (cloudName e uploadPreset) no código antes de enviar arquivos.');
+      if (!CLOUDINARY_CONFIG.cloudName || !CLOUDINARY_CONFIG.uploadPreset) {
+        throw new Error('Credenciais do Cloudinary não configuradas.');
       }
       const formData = new FormData();
       formData.append('file', file);

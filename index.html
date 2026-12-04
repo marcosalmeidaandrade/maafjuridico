@@ -85,6 +85,7 @@
       transition: opacity 0.15s, transform 0.1s; touch-action: manipulation;
     }
     button:active { transform: scale(0.98); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-primary { background: var(--primary); color: #fff; }
     body.dark .btn-primary { color: #0b1120; }
     .btn-secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
@@ -210,13 +211,21 @@
       box-shadow: 0 8px 20px rgba(0,0,0,0.25); max-width: calc(100vw - 32px);
     }
 
-    /* TIMELINE */
+    /* TIMELINE & ANEXOS */
     .timeline-item {
       border-left: 2px solid var(--accent); padding-left: 12px; margin-bottom: 12px; position: relative;
     }
     .timeline-item::before {
       content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--accent);
       position: absolute; left: -5.5px; top: 4px;
+    }
+    .anexo-preview-img {
+      max-width: 100%; max-height: 220px; border-radius: 8px; object-fit: contain;
+      background: var(--surface-2); border: 1px solid var(--border); margin-top: 8px;
+    }
+    .anexo-preview-video {
+      width: 100%; max-height: 240px; border-radius: 8px;
+      background: #000; border: 1px solid var(--border); margin-top: 8px;
     }
 
     .validation-hint { font-size: 0.72rem; margin-top: 3px; }
@@ -731,6 +740,54 @@
     </div>
   </div>
 
+  <!-- MODAL: ARQUIVOS / MÍDIA DO PROCESSO (CLOUDINARY EM ORDEM CRONOLÓGICA) -->
+  <div id="modal-anexos-processo" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="flex justify-between items-center mb-2">
+        <h3 id="anexos-proc-titulo">Arquivos & Mídia do Processo (Cloudinary)</h3>
+        <button class="btn-secondary btn-sm" onclick="closeModal('modal-anexos-processo')">✕</button>
+      </div>
+      <form id="form-anexo-processo" class="mb-3">
+        <input type="hidden" id="anexo-proc-id" />
+        <div class="grid-2">
+          <div>
+            <label>Categoria do Arquivo</label>
+            <select id="anexo-categoria">
+              <option value="documento">📄 Documento (PDF / Arquivo)</option>
+              <option value="imagem">🖼️ Imagem do Processo</option>
+              <option value="video">🎥 Vídeo para Consulta</option>
+            </select>
+          </div>
+          <div>
+            <label>Título / Identificação *</label>
+            <input type="text" id="anexo-titulo" placeholder="Ex: Print PJe, Audiência Gravação, Comprovante..." required />
+          </div>
+        </div>
+        <div class="mt-1">
+          <label>Selecionar Arquivo (Imagem, Documento ou Vídeo) *</label>
+          <input type="file" id="anexo-arquivo" accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.txt" required />
+        </div>
+        <div class="mt-1">
+          <label>Observação / Contexto para Consulta</label>
+          <input type="text" id="anexo-obs" placeholder="Opcional: data do fato, trecho do vídeo, referência..." />
+        </div>
+        <div class="flex justify-between items-center mt-2 flex-wrap gap-2">
+          <span class="text-xs text-muted" id="anexo-upload-status"></span>
+          <button type="submit" class="btn-primary btn-sm" id="btn-enviar-anexo">☁️ Enviar ao Cloudinary</button>
+        </div>
+      </form>
+
+      <div class="flex justify-between items-center mb-2 flex-wrap gap-2" style="border-top: 1px solid var(--border); padding-top: 10px;">
+        <strong class="text-sm">Histórico Cronológico de Inserções</strong>
+        <div class="flex gap-1">
+          <button type="button" class="btn-secondary btn-sm" id="btn-ordem-desc" onclick="alterarOrdemAnexos('desc')">↓ Mais recentes</button>
+          <button type="button" class="btn-secondary btn-sm" id="btn-ordem-asc" onclick="alterarOrdemAnexos('asc')">↑ Mais antigos</button>
+        </div>
+      </div>
+      <div id="lista-anexos-processo" class="flex" style="flex-direction: column; gap: 10px;"></div>
+    </div>
+  </div>
+
   <!-- MODAL: DESATIVAR PROCESSO COM MOVIMENTAÇÃO -->
   <div id="modal-desativar-processo" class="modal-backdrop hidden">
     <div class="modal-card">
@@ -1046,6 +1103,13 @@
       };
     });
 
+    // CONFIGURAÇÃO DO CLOUDINARY (ajuste cloudName e uploadPreset conforme sua conta)
+    const CLOUDINARY_CONFIG = {
+      cloudName: "maaf_juridico_cloud",
+      uploadPreset: "maaf_juridico_unsigned",
+      folder: "maaf_juridico/processos"
+    };
+
     // CONFIGURAÇÃO DO SEU PROJETO FIREBASE (maafjuridico)
     const firebaseConfig = {
       apiKey: "AIzaSyBUrb278H74yw874VRNT_ToqVBllmzeh34",
@@ -1069,7 +1133,8 @@
       processos: [],
       prazos: [],
       financeiro: [],
-      filtroAgenda: 'todos'
+      filtroAgenda: 'todos',
+      ordemAnexos: 'desc'
     };
 
     // VALIDAÇÕES JURÍDICAS (CPF, CNPJ, CNJ E CONFLITO DE INTERESSES)
@@ -1494,9 +1559,13 @@
       });
 
       onSnapshot(query(collection(db, 'processos'), orderBy('numeroCnj')), (snap) => {
-        state.processos = snap.docs.map(d => ({ id: d.id, ativo: d.data().ativo !== false, ...d.data() }));
+        state.processos = snap.docs.map(d => ({ id: d.id, ativo: d.data().ativo !== false, anexos: d.data().anexos || [], ...d.data() }));
         renderProcessos();
         atualizarDashboard();
+        const modalAnexoId = document.getElementById('anexo-proc-id')?.value;
+        if (modalAnexoId && !document.getElementById('modal-anexos-processo')?.classList.contains('hidden')) {
+          renderListaAnexosProcesso(modalAnexoId);
+        }
       });
 
       onSnapshot(query(collection(db, 'prazos_audiencias'), orderBy('dataVencimento')), (snap) => {
@@ -1923,7 +1992,7 @@
       }).join('') || '<p class="text-sm text-muted">Nenhum cliente encontrado.</p>';
     };
 
-    // PROCESSOS (CADASTRO, EDIÇÃO, EXCLUSÃO/DESATIVAÇÃO COM MOTIVO E LOG)
+    // PROCESSOS (CADASTRO, EDIÇÃO, EXCLUSÃO/DESATIVAÇÃO COM MOTIVO, CLOUDINARY E LOG)
     window.abrirNovoProcesso = () => {
       const advogadosAtivos = state.advogados.filter(a => a.ativo !== false);
       if (!advogadosAtivos.length) {
@@ -2074,6 +2143,7 @@
         await addDoc(collection(db, 'processos'), {
           ...payload,
           andamentos: [],
+          anexos: [],
           criadoEm: serverTimestamp()
         });
         await registrarLog('Cadastro', 'Processo', `${payload.numeroCnj} • Advogado: ${advogadoNome} (${advogadoOab})`);
@@ -2086,6 +2156,167 @@
       document.getElementById('proc-conflito-alerta').classList.add('hidden');
       closeModal('modal-processo');
     });
+
+    // CLOUDINARY: UPLOAD E ORDEM CRONOLÓGICA POR PROCESSO
+    window.abrirAnexosProcesso = (procId) => {
+      const p = state.processos.find(x => x.id === procId);
+      if (!p) return;
+      document.getElementById('anexo-proc-id').value = p.id;
+      document.getElementById('anexo-titulo').value = '';
+      document.getElementById('anexo-obs').value = '';
+      document.getElementById('anexo-arquivo').value = '';
+      document.getElementById('anexo-upload-status').textContent = '';
+      document.getElementById('anexos-proc-titulo').textContent = `Arquivos & Mídia • ${p.numeroCnj}`;
+      atualizarBotoesOrdemAnexos();
+      renderListaAnexosProcesso(p.id);
+      openModal('modal-anexos-processo');
+    };
+
+    function atualizarBotoesOrdemAnexos() {
+      const descBtn = document.getElementById('btn-ordem-desc');
+      const ascBtn = document.getElementById('btn-ordem-asc');
+      if (!descBtn || !ascBtn) return;
+      descBtn.className = state.ordemAnexos === 'desc' ? 'btn-primary btn-sm' : 'btn-secondary btn-sm';
+      ascBtn.className = state.ordemAnexos === 'asc' ? 'btn-primary btn-sm' : 'btn-secondary btn-sm';
+    }
+
+    window.alterarOrdemAnexos = (ordem) => {
+      state.ordemAnexos = ordem;
+      atualizarBotoesOrdemAnexos();
+      const procId = document.getElementById('anexo-proc-id')?.value;
+      if (procId) renderListaAnexosProcesso(procId);
+    };
+
+    function ordenarAnexosCronologicamente(anexos = []) {
+      return anexos.slice().sort((a, b) => {
+        const ta = a.enviadoEmIso ? new Date(a.enviadoEmIso).getTime() : 0;
+        const tb = b.enviadoEmIso ? new Date(b.enviadoEmIso).getTime() : 0;
+        return state.ordemAnexos === 'asc' ? ta - tb : tb - ta;
+      });
+    }
+
+    async function enviarArquivoParaCloudinary(file, procId) {
+      if (!CLOUDINARY_CONFIG.cloudName || !CLOUDINARY_CONFIG.uploadPreset || CLOUDINARY_CONFIG.cloudName === 'maaf_juridico_cloud') {
+        throw new Error('Configure CLOUDINARY_CONFIG (cloudName e uploadPreset) no código antes de enviar arquivos.');
+      }
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('upload_preset', CLOUDINARY_CONFIG.uploadPreset);
+      formData.append('folder', `${CLOUDINARY_CONFIG.folder}/${procId}`);
+
+      const resp = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(CLOUDINARY_CONFIG.cloudName)}/auto/upload`, {
+        method: 'POST',
+        body: formData
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.secure_url) {
+        throw new Error(data.error?.message || 'Falha no upload para o Cloudinary.');
+      }
+      return data;
+    }
+
+    document.getElementById('form-anexo-processo').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const procId = document.getElementById('anexo-proc-id').value;
+      const p = state.processos.find(x => x.id === procId);
+      const fileInput = document.getElementById('anexo-arquivo');
+      const file = fileInput.files?.[0];
+      if (!p || !file) {
+        showToast('Selecione um arquivo para enviar.');
+        return;
+      }
+
+      const btn = document.getElementById('btn-enviar-anexo');
+      const statusEl = document.getElementById('anexo-upload-status');
+      btn.disabled = true;
+      statusEl.textContent = 'Enviando arquivo ao Cloudinary...';
+
+      try {
+        const up = await enviarArquivoParaCloudinary(file, procId);
+        const agora = new Date();
+        const categoriaSel = document.getElementById('anexo-categoria').value;
+        const tipoDetectado = up.resource_type === 'video' || file.type.startsWith('video/')
+          ? 'video'
+          : (up.resource_type === 'image' || file.type.startsWith('image/'))
+            ? 'imagem'
+            : categoriaSel;
+
+        const novoAnexo = {
+          id: `${agora.getTime()}_${Math.random().toString(36).slice(2, 7)}`,
+          titulo: document.getElementById('anexo-titulo').value.trim(),
+          observacao: document.getElementById('anexo-obs').value.trim(),
+          nomeOriginal: file.name,
+          tipoArquivo: tipoDetectado,
+          url: up.secure_url,
+          publicId: up.public_id || '',
+          enviadoPor: state.perfil.nome || state.user?.email || 'Equipe',
+          enviadoEmIso: agora.toISOString(),
+          enviadoEmFormatado: agora.toLocaleString('pt-BR')
+        };
+
+        const anexosAtualizados = [...(p.anexos || []), novoAnexo];
+        await updateDoc(doc(db, 'processos', procId), { anexos: anexosAtualizados });
+        await registrarLog(
+          'Upload Cloudinary',
+          'Processo',
+          `${p.numeroCnj} • ${novoAnexo.tipoArquivo.toUpperCase()}: "${novoAnexo.titulo}" (${novoAnexo.nomeOriginal})`
+        );
+
+        e.target.reset();
+        statusEl.textContent = '';
+        showToast('Arquivo enviado e salvo em ordem cronológica!');
+        renderListaAnexosProcesso(procId);
+      } catch (err) {
+        statusEl.textContent = err.message;
+        showToast(err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    window.renderListaAnexosProcesso = (procId) => {
+      const p = state.processos.find(x => x.id === procId);
+      const container = document.getElementById('lista-anexos-processo');
+      if (!p || !container) return;
+
+      const ordenados = ordenarAnexosCronologicamente(p.anexos || []);
+      if (!ordenados.length) {
+        container.innerHTML = '<p class="text-xs text-muted">Nenhum arquivo enviado para este processo ainda.</p>';
+        return;
+      }
+
+      container.innerHTML = ordenados.map((a, idx) => {
+        const badgeClass = a.tipoArquivo === 'video' ? 'badge-warning' : a.tipoArquivo === 'imagem' ? 'badge-info' : 'badge-success';
+        const rotuloTipo = a.tipoArquivo === 'video' ? '🎥 Vídeo' : a.tipoArquivo === 'imagem' ? '🖼️ Imagem' : '📄 Documento';
+        const previewHtml = a.tipoArquivo === 'imagem'
+          ? `<img src="${a.url}" alt="${a.titulo}" class="anexo-preview-img" loading="lazy" />`
+          : a.tipoArquivo === 'video'
+            ? `<video src="${a.url}" controls preload="metadata" class="anexo-preview-video"></video>`
+            : '';
+
+        return `
+          <div class="card" style="padding: 12px;">
+            <div class="flex justify-between items-center flex-wrap gap-1">
+              <div>
+                <span class="badge ${badgeClass}">${rotuloTipo}</span>
+                <strong class="text-sm"> ${a.titulo}</strong>
+              </div>
+              <span class="text-xs text-muted">#${idx + 1} • ${a.enviadoEmFormatado || formatDateBR((a.enviadoEmIso || '').slice(0, 10))}</span>
+            </div>
+            <div class="text-xs text-muted mt-1">
+              Arquivo: ${a.nomeOriginal || '-'} • Enviado por: ${a.enviadoPor || '-'}
+            </div>
+            ${a.observacao ? `<div class="text-xs mt-1">${a.observacao}</div>` : ''}
+            ${previewHtml}
+            <div class="flex gap-1 mt-2 flex-wrap">
+              <a href="${a.url}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">
+                <button type="button" class="btn-secondary btn-sm">🔍 Consultar / Abrir</button>
+              </a>
+            </div>
+          </div>
+        `;
+      }).join('');
+    };
 
     window.excluirProcesso = async (id) => {
       const p = state.processos.find(x => x.id === id);
@@ -2222,6 +2453,7 @@
         const nomeAdv = advAtual ? advAtual.nome : (p.advogadoNome || 'Não vinculado');
         const oabAdv = advAtual ? formatOabLabel(advAtual) : (p.advogadoOab || '');
         const estaAtivo = p.ativo !== false;
+        const qtdAnexos = (p.anexos || []).length;
         return `
           <div class="card ${!estaAtivo ? 'card-inativo' : ''}">
             <div class="flex justify-between items-center flex-wrap gap-1">
@@ -2241,6 +2473,7 @@
               <button class="btn-secondary btn-sm" onclick="editarProcesso('${p.id}')">✏️ Editar</button>
               <button class="btn-danger btn-sm" onclick="excluirProcesso('${p.id}')">🗑️ Excluir</button>
               <button class="btn-primary btn-sm" onclick="abrirAndamentos('${p.id}')">🕒 Movimentações (${(p.andamentos || []).length})</button>
+              <button class="btn-secondary btn-sm" onclick="abrirAnexosProcesso('${p.id}')">📎 Arquivos/Mídia (${qtdAnexos})</button>
               ${p.linkTribunal ? `<a href="${p.linkTribunal}" target="_blank" style="text-decoration:none;"><button type="button" class="btn-secondary btn-sm">🌐 Abrir Tribunal</button></a>` : ''}
             </div>
           </div>

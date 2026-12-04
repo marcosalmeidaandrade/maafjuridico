@@ -2158,6 +2158,14 @@
     });
 
     // CLOUDINARY: UPLOAD E ORDEM CRONOLÓGICA POR PROCESSO
+    function resolverTipoAnexo(anexo) {
+      const nomeOuUrl = `${anexo?.nomeOriginal || ''} ${anexo?.url || ''}`.toLowerCase();
+      if (nomeOuUrl.includes('.pdf')) return 'documento';
+      if (anexo?.tipoArquivo === 'video') return 'video';
+      if (anexo?.tipoArquivo === 'imagem') return 'imagem';
+      return 'documento';
+    }
+
     window.abrirAnexosProcesso = (procId) => {
       const p = state.processos.find(x => x.id === procId);
       if (!p) return;
@@ -2235,11 +2243,14 @@
         const up = await enviarArquivoParaCloudinary(file, procId);
         const agora = new Date();
         const categoriaSel = document.getElementById('anexo-categoria').value;
-        const tipoDetectado = up.resource_type === 'video' || file.type.startsWith('video/')
-          ? 'video'
-          : (up.resource_type === 'image' || file.type.startsWith('image/'))
-            ? 'imagem'
-            : categoriaSel;
+        const ehPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+        const tipoDetectado = ehPdf
+          ? 'documento'
+          : (up.resource_type === 'video' || file.type.startsWith('video/'))
+            ? 'video'
+            : (up.resource_type === 'image' || file.type.startsWith('image/'))
+              ? 'imagem'
+              : categoriaSel;
 
         const novoAnexo = {
           id: `${agora.getTime()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -2286,11 +2297,12 @@
       }
 
       container.innerHTML = ordenados.map((a, idx) => {
-        const badgeClass = a.tipoArquivo === 'video' ? 'badge-warning' : a.tipoArquivo === 'imagem' ? 'badge-info' : 'badge-success';
-        const rotuloTipo = a.tipoArquivo === 'video' ? '🎥 Vídeo' : a.tipoArquivo === 'imagem' ? '🖼️ Imagem' : '📄 Documento';
-        const previewHtml = a.tipoArquivo === 'imagem'
+        const tipoResolvido = resolverTipoAnexo(a);
+        const badgeClass = tipoResolvido === 'video' ? 'badge-warning' : tipoResolvido === 'imagem' ? 'badge-info' : 'badge-success';
+        const rotuloTipo = tipoResolvido === 'video' ? '🎥 Vídeo' : tipoResolvido === 'imagem' ? '🖼️ Imagem' : '📄 Documento';
+        const previewHtml = tipoResolvido === 'imagem'
           ? `<img src="${a.url}" alt="${a.titulo}" class="anexo-preview-img" loading="lazy" />`
-          : a.tipoArquivo === 'video'
+          : tipoResolvido === 'video'
             ? `<video src="${a.url}" controls preload="metadata" class="anexo-preview-video"></video>`
             : '';
 

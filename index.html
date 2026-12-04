@@ -2,7 +2,12 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f294a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="MAAF Jurídico" />
+  <link id="apple-touch-icon-link" rel="apple-touch-icon" href="logo.png" />
   <title>MAAF Jurídico | Gestão Completa de Escritórios</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -48,11 +53,15 @@
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', sans-serif; }
-    body { background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 76px; transition: background 0.2s, color 0.2s; }
+    body {
+      background: var(--bg); color: var(--text); min-height: 100vh;
+      padding-bottom: calc(82px + env(safe-area-inset-bottom));
+      transition: background 0.2s, color 0.2s; overflow-x: hidden;
+    }
 
     /* UTILITÁRIOS */
     .hidden { display: none !important; }
-    .container { max-width: 1120px; margin: 0 auto; padding: 14px; }
+    .container { width: 100%; max-width: 1240px; margin: 0 auto; padding: 14px; }
     .flex { display: flex; }
     .items-center { align-items: center; }
     .justify-between { justify-content: space-between; }
@@ -73,7 +82,7 @@
     button {
       cursor: pointer; border: none; border-radius: 8px; padding: 9px 14px;
       font-size: 0.85rem; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      transition: opacity 0.15s, transform 0.1s;
+      transition: opacity 0.15s, transform 0.1s; touch-action: manipulation;
     }
     button:active { transform: scale(0.98); }
     .btn-primary { background: var(--primary); color: #fff; }
@@ -85,15 +94,18 @@
 
     input, select, textarea {
       width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
-      background: var(--surface); color: var(--text); font-size: 0.88rem; outline: none;
+      background: var(--surface); color: var(--text); font-size: 1rem; outline: none;
+    }
+    @media (min-width: 768px) {
+      input, select, textarea { font-size: 0.88rem; }
     }
     textarea { resize: vertical; }
     .nota-interna-textarea { min-height: 140px; line-height: 1.5; }
     input:focus, select:focus, textarea:focus { border-color: var(--accent); }
     label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; }
 
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
     @media (max-width: 680px) {
       .grid-2, .grid-3 { grid-template-columns: 1fr; }
     }
@@ -101,7 +113,7 @@
     /* CARDS & BADGES */
     .card {
       background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-      padding: 14px; box-shadow: var(--shadow);
+      padding: 14px; box-shadow: var(--shadow); min-width: 0;
     }
     .card-inativo { opacity: 0.72; border-style: dashed; }
     .badge {
@@ -122,10 +134,10 @@
       display: flex; justify-content: center; margin-bottom: 12px;
     }
     .login-logo-wrap img {
-      max-width: 132px; width: 100%; height: auto; display: block;
+      max-width: 148px; width: 100%; height: auto; display: block;
     }
     .header-logo-img {
-      height: 34px; width: auto; display: block;
+      height: 32px; width: auto; display: block;
     }
 
     /* LOGIN */
@@ -134,7 +146,7 @@
       background: linear-gradient(135deg, #0f294a 0%, #1e3a8a 100%);
     }
     .login-box {
-      background: var(--surface); width: 100%; max-width: 390px; padding: 26px;
+      background: var(--surface); width: 100%; max-width: 400px; padding: 26px;
       border-radius: 16px; box-shadow: 0 20px 40px rgba(0,0,0,0.28);
     }
     .brand-tag { font-size: 0.72rem; font-weight: 800; letter-spacing: 1px; color: var(--accent); text-transform: uppercase; text-align: center; }
@@ -145,21 +157,39 @@
       border-bottom: 1px solid var(--border); padding: 10px 14px;
     }
 
-    /* NAVEGAÇÃO INFERIOR */
-    nav.bottom-nav {
+    /* NAVEGAÇÃO RESPONSIVA (MOBILE: INFERIOR | PC: SUPERIOR EM ABAS) */
+    nav.app-nav {
       position: fixed; bottom: 0; left: 0; right: 0; z-index: 50;
       background: var(--surface); border-top: 1px solid var(--border);
-      display: flex; justify-content: space-around; padding: 6px 2px;
+      display: flex; justify-content: space-around;
+      padding: 6px 2px calc(6px + env(safe-area-inset-bottom));
     }
     .nav-item {
       background: transparent; color: var(--text-muted); flex-direction: column;
       gap: 2px; padding: 6px 4px; font-size: 0.66rem; font-weight: 600; flex: 1;
     }
-    .nav-item.active { color: var(--primary); }
+    .nav-item.active { color: var(--primary); background: rgba(2, 132, 199, 0.08); border-radius: 8px; }
     .nav-icon { font-size: 1.1rem; }
 
+    @media (min-width: 768px) {
+      body { padding-bottom: 28px; }
+      nav.app-nav {
+        position: sticky; top: 55px; bottom: auto; border-top: none;
+        border-bottom: 1px solid var(--border); justify-content: flex-start;
+        gap: 6px; padding: 8px 14px;
+      }
+      .nav-item {
+        flex: initial; flex-direction: row; gap: 6px; padding: 8px 14px;
+        font-size: 0.82rem; border-radius: 8px;
+      }
+      .nav-icon { font-size: 0.95rem; }
+    }
+
     /* FAROL DE PRAZOS */
-    .farol-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .farol-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 520px) {
+      .farol-grid { grid-template-columns: 1fr; }
+    }
     .farol-card { padding: 12px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface); }
     .farol-num { font-size: 1.55rem; font-weight: 800; margin: 4px 0; }
 
@@ -169,7 +199,7 @@
       display: flex; align-items: center; justify-content: center; padding: 14px;
     }
     .modal-card {
-      background: var(--surface); width: 100%; max-width: 620px; max-height: 90vh;
+      background: var(--surface); width: 100%; max-width: 680px; max-height: 90vh;
       overflow-y: auto; border-radius: 14px; padding: 18px; border: 1px solid var(--border);
     }
 
@@ -177,7 +207,7 @@
     #toast {
       position: fixed; top: 16px; right: 16px; z-index: 200; background: #0f172a; color: #fff;
       padding: 10px 16px; border-radius: 10px; font-size: 0.84rem; font-weight: 600;
-      box-shadow: 0 8px 20px rgba(0,0,0,0.25);
+      box-shadow: 0 8px 20px rgba(0,0,0,0.25); max-width: calc(100vw - 32px);
     }
 
     /* TIMELINE */
@@ -217,26 +247,50 @@
         </div>
         <button type="submit" class="btn-primary" style="width: 100%; margin-top: 6px;">Entrar no Sistema</button>
       </form>
+      <button type="button" class="btn-secondary btn-sm hidden" id="btn-install-login" style="width: 100%; margin-top: 10px;" onclick="instalarPwaApp()">📲 Instalar Aplicativo (PWA)</button>
       <p id="login-error" class="text-xs mt-2" style="color: var(--danger);"></p>
     </div>
   </section>
 
   <!-- APLICAÇÃO PRINCIPAL -->
   <div id="app-shell" class="hidden">
-    <header class="topbar flex items-center justify-between">
+    <header class="topbar flex items-center justify-between gap-2 flex-wrap">
       <div class="flex items-center gap-2">
         <div class="brand-logo-box" style="padding: 4px 8px;">
           <img class="js-maaf-logo header-logo-img" src="logo.png" alt="MAAF Jurídico" />
         </div>
         <div class="text-xs text-muted" id="user-info-bar">Carregando perfil...</div>
       </div>
-      <div class="flex items-center gap-1">
+      <div class="flex items-center gap-1 flex-wrap">
+        <button class="btn-secondary btn-sm hidden" id="btn-install-app" onclick="instalarPwaApp()" title="Instalar PWA">📲 Instalar App</button>
         <button class="btn-secondary btn-sm" onclick="switchView('configuracoes')" title="Configurações e Advogados">⚙️ Config.</button>
         <button class="btn-secondary btn-sm" onclick="openLogsModal()" id="btn-logs" title="Auditoria">📋 Logs</button>
         <button class="btn-secondary btn-sm" onclick="toggleTheme()" id="btn-theme" title="Alternar Tema">🌓</button>
         <button class="btn-danger btn-sm" onclick="logoutUser()">Sair</button>
       </div>
     </header>
+
+    <!-- NAVEGAÇÃO RESPONSIVA -->
+    <nav class="app-nav">
+      <button class="nav-item active" data-view="dashboard" onclick="switchView('dashboard')">
+        <span class="nav-icon">📊</span><span>Início</span>
+      </button>
+      <button class="nav-item" data-view="processos" onclick="switchView('processos')">
+        <span class="nav-icon">📁</span><span>Processos</span>
+      </button>
+      <button class="nav-item" data-view="clientes" onclick="switchView('clientes')">
+        <span class="nav-icon">👥</span><span>Clientes</span>
+      </button>
+      <button class="nav-item" data-view="agenda" onclick="switchView('agenda')">
+        <span class="nav-icon">⏰</span><span>Prazos</span>
+      </button>
+      <button class="nav-item" data-view="financeiro" onclick="switchView('financeiro')">
+        <span class="nav-icon">💰</span><span>Financ</span>
+      </button>
+      <button class="nav-item" data-view="configuracoes" onclick="switchView('configuracoes')">
+        <span class="nav-icon">⚙️</span><span>Config.</span>
+      </button>
+    </nav>
 
     <main class="container">
 
@@ -287,7 +341,7 @@
 
         <!-- Pauta Urgente -->
         <div class="card mt-3">
-          <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center justify-between mb-2 flex-wrap gap-1">
             <h3 style="font-size: 0.95rem;">📅 Próximos Compromissos & Prazos</h3>
             <button class="btn-secondary btn-sm" onclick="switchView('agenda')">Ver Agenda Completa</button>
           </div>
@@ -297,7 +351,7 @@
 
       <!-- 2. PROCESSOS -->
       <section id="view-processos" class="view-section hidden">
-        <div class="flex items-center justify-between mb-2">
+        <div class="flex items-center justify-between mb-2 flex-wrap gap-1">
           <h2 style="font-size: 1.1rem;">Gestão de Processos</h2>
           <button class="btn-primary btn-sm" onclick="abrirNovoProcesso()">+ Novo Processo</button>
         </div>
@@ -309,7 +363,7 @@
 
       <!-- 3. CLIENTES (CRM JURÍDICO) -->
       <section id="view-clientes" class="view-section hidden">
-        <div class="flex items-center justify-between mb-2">
+        <div class="flex items-center justify-between mb-2 flex-wrap gap-1">
           <h2 style="font-size: 1.1rem;">CRM & Clientes</h2>
           <button class="btn-primary btn-sm" onclick="abrirNovoCliente()">+ Novo Cliente</button>
         </div>
@@ -330,7 +384,7 @@
 
       <!-- 4. AGENDA DE PRAZOS & AUDIÊNCIAS -->
       <section id="view-agenda" class="view-section hidden">
-        <div class="flex items-center justify-between mb-2">
+        <div class="flex items-center justify-between mb-2 flex-wrap gap-1">
           <h2 style="font-size: 1.1rem;">Prazos, Tarefas & Audiências</h2>
           <button class="btn-primary btn-sm" onclick="openModal('modal-prazo')">+ Novo Lançamento</button>
         </div>
@@ -344,7 +398,7 @@
 
       <!-- 5. FINANCEIRO JURÍDICO & DOCUMENTOS -->
       <section id="view-financeiro" class="view-section hidden">
-        <div class="flex items-center justify-between mb-2">
+        <div class="flex items-center justify-between mb-2 flex-wrap gap-1">
           <h2 style="font-size: 1.1rem;">Financeiro & Documentos</h2>
           <div class="flex gap-1">
             <button class="btn-primary btn-sm" onclick="openModal('modal-financeiro')">+ Lançamento</button>
@@ -396,28 +450,6 @@
       </section>
 
     </main>
-
-    <!-- BARRA DE NAVEGAÇÃO -->
-    <nav class="bottom-nav">
-      <button class="nav-item active" data-view="dashboard" onclick="switchView('dashboard')">
-        <span class="nav-icon">📊</span><span>Início</span>
-      </button>
-      <button class="nav-item" data-view="processos" onclick="switchView('processos')">
-        <span class="nav-icon">📁</span><span>Processos</span>
-      </button>
-      <button class="nav-item" data-view="clientes" onclick="switchView('clientes')">
-        <span class="nav-icon">👥</span><span>Clientes</span>
-      </button>
-      <button class="nav-item" data-view="agenda" onclick="switchView('agenda')">
-        <span class="nav-icon">⏰</span><span>Prazos</span>
-      </button>
-      <button class="nav-item" data-view="financeiro" onclick="switchView('financeiro')">
-        <span class="nav-icon">💰</span><span>Financ</span>
-      </button>
-      <button class="nav-item" data-view="configuracoes" onclick="switchView('configuracoes')">
-        <span class="nav-icon">⚙️</span><span>Config.</span>
-      </button>
-    </nav>
   </div>
 
   <!-- MODAL: NOVO / EDITAR CLIENTE -->
@@ -858,6 +890,77 @@
     </div>
   </div>
 
+  <!-- PWA MANIFEST & SERVICE WORKER INLINE -->
+  <script>
+    (function configurarPwa() {
+      const iconUrl = new URL("logo.png", window.location.href).href;
+      const manifestData = {
+        name: "MAAF Jurídico",
+        short_name: "MAAF Jurídico",
+        description: "Gestão completa de processos, prazos, clientes e honorários jurídicos.",
+        start_url: "./",
+        scope: "./",
+        display: "standalone",
+        background_color: "#0f294a",
+        theme_color: "#0f294a",
+        orientation: "any",
+        icons: [
+          { src: iconUrl, sizes: "192x192", type: "image/png", purpose: "any" },
+          { src: iconUrl, sizes: "512x512", type: "image/png", purpose: "any" }
+        ]
+      };
+      const manifestBlob = new Blob([JSON.stringify(manifestData)], { type: "application/manifest+json" });
+      const manifestLink = document.createElement("link");
+      manifestLink.rel = "manifest";
+      manifestLink.href = URL.createObjectURL(manifestBlob);
+      document.head.appendChild(manifestLink);
+
+      if ("serviceWorker" in navigator && (window.location.protocol === "https:" || window.location.hostname === "localhost")) {
+        const swCode = `
+          self.addEventListener("install", (event) => {
+            self.skipWaiting();
+          });
+          self.addEventListener("activate", (event) => {
+            event.waitUntil(self.clients.claim());
+          });
+          self.addEventListener("fetch", (event) => {
+            event.respondWith(fetch(event.request));
+          });
+        `;
+        const swBlob = new Blob([swCode], { type: "application/javascript" });
+        const swUrl = URL.createObjectURL(swBlob);
+        navigator.serviceWorker.register(swUrl).catch(() => {});
+      }
+
+      let deferredPrompt = null;
+      window.addEventListener("beforeinstallprompt", (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+        document.getElementById("btn-install-app")?.classList.remove("hidden");
+        document.getElementById("btn-install-login")?.classList.remove("hidden");
+      });
+
+      window.instalarPwaApp = async () => {
+        if (deferredPrompt) {
+          deferredPrompt.prompt();
+          const { outcome } = await deferredPrompt.userChoice;
+          deferredPrompt = null;
+          if (outcome === "accepted") {
+            document.getElementById("btn-install-app")?.classList.add("hidden");
+            document.getElementById("btn-install-login")?.classList.add("hidden");
+          }
+          return;
+        }
+        const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+        if (isIos) {
+          alert("No iPhone/iPad (Safari): toque em Compartilhar (ícone de enviar) e depois em 'Adicionar à Tela de Início'.");
+        } else {
+          alert("Para instalar o app: abra o menu do navegador (⋮) e escolha 'Instalar aplicativo' ou 'Adicionar à tela inicial'.");
+        }
+      };
+    })();
+  </script>
+
   <!-- FIREBASE SDK MODULAR (CDN) -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -1191,7 +1294,7 @@
       }
 
       pautaEl.innerHTML = pendentes.slice(0, 5).map(p => `
-        <div class="flex justify-between items-center" style="padding: 8px 0; border-bottom: 1px solid var(--border);">
+        <div class="flex justify-between items-center gap-2 flex-wrap" style="padding: 8px 0; border-bottom: 1px solid var(--border);">
           <div>
             <span class="badge ${p.tipo === 'Prazo Fatal' ? 'badge-danger' : 'badge-info'}">${p.tipo}</span>
             <strong class="text-sm"> ${p.titulo}</strong>

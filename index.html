@@ -454,7 +454,7 @@
         <div id="lista-financeiro" class="flex" style="flex-direction: column; gap: 10px;"></div>
       </section>
 
-      <!-- 6. CONFIGURAÇÕES (CADASTRO DE ADVOGADOS PARA PROCESSOS JUDICIAIS) -->
+      <!-- 6. CONFIGURAÇÕES (CADASTRO DE ADVOGADOS E GESTÃO DE USUÁRIOS) -->
       <section id="view-configuracoes" class="view-section hidden">
         <div class="flex items-center justify-between mb-2 flex-wrap gap-1">
           <div>
@@ -469,6 +469,18 @@
         </div>
 
         <div id="lista-advogados" class="flex" style="flex-direction: column; gap: 10px;"></div>
+
+        <!-- GESTÃO DE USUÁRIOS DO SISTEMA (APENAS PERFIL SÓCIO) -->
+        <div id="secao-usuarios-config" class="card mt-3 hidden">
+          <div class="flex items-center justify-between mb-2 flex-wrap gap-1">
+            <div>
+              <h3 style="font-size: 1rem;">👥 Cadastro & Permissões de Usuários</h3>
+              <p class="text-xs text-muted">Pré-cadastre ou gerencie acessos da equipe (e-mail deve corresponder à conta de autenticação).</p>
+            </div>
+            <button class="btn-primary btn-sm" onclick="abrirNovoUsuario()">+ Novo Usuário</button>
+          </div>
+          <div id="lista-usuarios" class="flex" style="flex-direction: column; gap: 10px;"></div>
+        </div>
       </section>
 
     </main>
@@ -559,6 +571,53 @@
         <div class="flex justify-between mt-3">
           <button type="button" class="btn-secondary" onclick="closeModal('modal-cliente')">Cancelar</button>
           <button type="submit" class="btn-primary" id="btn-salvar-cliente">Salvar Cliente</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: NOVO / EDITAR USUÁRIO -->
+  <div id="modal-usuario" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="flex justify-between items-center mb-2">
+        <h3 id="modal-usuario-titulo">Cadastro de Usuário</h3>
+        <button class="btn-secondary btn-sm" onclick="closeModal('modal-usuario')">✕</button>
+      </div>
+      <form id="form-usuario">
+        <input type="hidden" id="usr-edit-id" />
+        <div class="grid-2">
+          <div>
+            <label>Nome Completo *</label>
+            <input type="text" id="usr-nome" placeholder="Ex: Dra. Ana Paula" required />
+          </div>
+          <div>
+            <label>E-mail de Acesso *</label>
+            <input type="email" id="usr-email" placeholder="ana@escritorio.com.br" required />
+          </div>
+        </div>
+        <div class="grid-2 mt-1">
+          <div>
+            <label>Perfil de Acesso *</label>
+            <select id="usr-perfil" required>
+              <option value="socio">Sócio (acesso completo e logs)</option>
+              <option value="advogado">Advogado (processos, clientes, prazos e financeiro)</option>
+              <option value="estagiario">Estagiário (operação sem logs administrativos)</option>
+            </select>
+          </div>
+          <div>
+            <label>Situação do Usuário</label>
+            <select id="usr-ativo">
+              <option value="true">Ativo</option>
+              <option value="false">Inativo</option>
+            </select>
+          </div>
+        </div>
+        <p class="text-xs text-muted mt-2">
+          Nota: para o login por senha funcionar, o e-mail também deve existir em Firebase Authentication (a senha inicial é definida no painel do Firebase ou convite).
+        </p>
+        <div class="flex justify-between mt-3">
+          <button type="button" class="btn-secondary" onclick="closeModal('modal-usuario')">Cancelar</button>
+          <button type="submit" class="btn-primary" id="btn-salvar-usuario">Salvar Usuário</button>
         </div>
       </form>
     </div>
@@ -1110,8 +1169,8 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
     import {
-      getFirestore, collection, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc,
-      onSnapshot, query, orderBy, limit, serverTimestamp
+      getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
+      onSnapshot, query, where, orderBy, limit, serverTimestamp
     } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
     // LOGO OFICIAL DO MAAF JURÍDICO
@@ -1158,6 +1217,7 @@
       perfil: { nome: '', perfil: 'socio', email: '' },
       clientes: [],
       advogados: [],
+      usuarios: [],
       processos: [],
       prazos: [],
       financeiro: [],
@@ -1570,23 +1630,58 @@
       state.user = user;
       const userRef = doc(db, 'usuarios', user.uid);
       const snap = await getDoc(userRef);
+      const emailNorm = (user.email || '').trim().toLowerCase();
 
       if (!snap.exists()) {
-        const novoPerfil = {
-          nome: user.email.split('@')[0],
-          email: user.email,
-          perfil: 'socio',
-          ativo: true
-        };
-        await gravarNoFirestore(() => setDoc(userRef, novoPerfil), 'Falha ao criar perfil no Firebase.');
-        state.perfil = novoPerfil;
+        const preCadSnap = await getDocs(query(collection(db, 'usuarios'), where('email', '==', emailNorm), limit(1)));
+        if (!preCadSnap.empty) {
+          const preDoc = preCadSnap.docs[0];
+          const preData = preDoc.data();
+          const vinculado = {
+            ...preData,
+            uid: user.uid,
+            email: emailNorm,
+            ativo: preData.ativo !== false
+          };
+          await gravarNoFirestore(() => setDoc(userRef, vinculado), 'Falha ao vincular usuário no Firebase.');
+          if (preDoc.id !== user.uid) {
+            await gravarNoFirestore(() => deleteDoc(doc(db, 'usuarios', preDoc.id)), 'Falha ao consolidar pré-cadastro de usuário.');
+          }
+          state.perfil = vinculado;
+        } else {
+          const novoPerfil = {
+            uid: user.uid,
+            nome: user.email.split('@')[0],
+            email: emailNorm,
+            perfil: 'socio',
+            ativo: true
+          };
+          await gravarNoFirestore(() => setDoc(userRef, novoPerfil), 'Falha ao criar perfil no Firebase.');
+          state.perfil = novoPerfil;
+        }
       } else {
         state.perfil = snap.data();
       }
 
-      document.getElementById('user-info-bar').textContent = `${state.perfil.nome} (${state.perfil.perfil.toUpperCase()})`;
-      if (state.perfil.perfil === 'estagiario') {
+      if (state.perfil.ativo === false) {
+        showToast('Seu acesso está inativo. Procure o administrador do escritório.');
+        await signOut(auth);
+        return;
+      }
+
+      const perfilAtual = state.perfil.perfil || 'socio';
+      document.getElementById('user-info-bar').textContent = `${state.perfil.nome} (${perfilAtual.toUpperCase()})`;
+      if (perfilAtual === 'estagiario') {
         document.getElementById('btn-logs').classList.add('hidden');
+      } else {
+        document.getElementById('btn-logs').classList.remove('hidden');
+      }
+
+      const secUsuarios = document.getElementById('secao-usuarios-config');
+      if (perfilAtual === 'socio') {
+        secUsuarios.classList.remove('hidden');
+      } else {
+        secUsuarios.classList.add('hidden');
       }
 
       document.getElementById('login-screen').classList.add('hidden');
@@ -1606,6 +1701,11 @@
         state.advogados = snap.docs.map(d => ({ id: d.id, ativo: d.data().ativo !== false, ...d.data() }));
         renderAdvogados();
         renderProcessos();
+      });
+
+      onSnapshot(query(collection(db, 'usuarios'), orderBy('nome')), (snap) => {
+        state.usuarios = snap.docs.map(d => ({ id: d.id, ativo: d.data().ativo !== false, ...d.data() }));
+        renderUsuarios();
       });
 
       onSnapshot(query(collection(db, 'processos'), orderBy('numeroCnj')), (snap) => {
@@ -1630,6 +1730,113 @@
         atualizarDashboard();
       });
     }
+
+    // CONFIGURAÇÕES: GESTÃO DE USUÁRIOS
+    window.abrirNovoUsuario = () => {
+      document.getElementById('form-usuario').reset();
+      document.getElementById('usr-edit-id').value = '';
+      document.getElementById('usr-perfil').value = 'advogado';
+      document.getElementById('usr-ativo').value = 'true';
+      document.getElementById('modal-usuario-titulo').textContent = 'Cadastro de Usuário';
+      document.getElementById('btn-salvar-usuario').textContent = 'Salvar Usuário';
+      openModal('modal-usuario');
+    };
+
+    window.editarUsuario = (id) => {
+      const u = state.usuarios.find(x => x.id === id);
+      if (!u) return;
+      document.getElementById('usr-edit-id').value = u.id;
+      document.getElementById('usr-nome').value = u.nome || '';
+      document.getElementById('usr-email').value = u.email || '';
+      document.getElementById('usr-perfil').value = u.perfil || 'advogado';
+      document.getElementById('usr-ativo').value = String(u.ativo !== false);
+      document.getElementById('modal-usuario-titulo').textContent = `Editar Usuário • ${u.nome}`;
+      document.getElementById('btn-salvar-usuario').textContent = 'Salvar Alterações';
+      openModal('modal-usuario');
+    };
+
+    document.getElementById('form-usuario').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if ((state.perfil.perfil || 'socio') !== 'socio') {
+        showToast('Apenas usuários com perfil SÓCIO podem gerenciar usuários.');
+        return;
+      }
+
+      const editId = document.getElementById('usr-edit-id').value;
+      const existente = editId ? state.usuarios.find(x => x.id === editId) : null;
+      const payload = {
+        nome: document.getElementById('usr-nome').value.trim(),
+        email: document.getElementById('usr-email').value.trim().toLowerCase(),
+        perfil: document.getElementById('usr-perfil').value,
+        ativo: document.getElementById('usr-ativo').value === 'true',
+        uid: existente?.uid || ''
+      };
+
+      try {
+        if (editId) {
+          await gravarNoFirestore(
+            () => updateDoc(doc(db, 'usuarios', editId), { ...payload, atualizadoEm: serverTimestamp() }),
+            'Falha ao atualizar usuário no Firebase.'
+          );
+          await registrarLog('Edição', 'Usuário', `${payload.nome} (${payload.email}) • Perfil: ${payload.perfil.toUpperCase()}`);
+          showToast('Usuário atualizado no Firebase!');
+        } else {
+          await gravarNoFirestore(
+            () => addDoc(collection(db, 'usuarios'), { ...payload, criadoEm: serverTimestamp() }),
+            'Falha ao cadastrar usuário no Firebase.'
+          );
+          await registrarLog('Cadastro', 'Usuário', `${payload.nome} (${payload.email}) • Perfil: ${payload.perfil.toUpperCase()}`);
+          showToast('Usuário gravado no Firebase!');
+        }
+
+        e.target.reset();
+        document.getElementById('usr-edit-id').value = '';
+        closeModal('modal-usuario');
+      } catch (_) {}
+    });
+
+    window.alternarStatusUsuario = async (id) => {
+      if ((state.perfil.perfil || 'socio') !== 'socio') {
+        showToast('Apenas usuários com perfil SÓCIO podem alterar usuários.');
+        return;
+      }
+      const u = state.usuarios.find(x => x.id === id);
+      if (!u) return;
+      const novoStatus = u.ativo === false;
+      try {
+        await gravarNoFirestore(
+          () => updateDoc(doc(db, 'usuarios', id), { ativo: novoStatus, atualizadoEm: serverTimestamp() }),
+          'Falha ao alterar situação do usuário no Firebase.'
+        );
+        await registrarLog(novoStatus ? 'Ativação' : 'Inativação', 'Usuário', `${u.nome} (${u.email})`);
+        showToast(`Usuário marcado como ${novoStatus ? 'ATIVO' : 'INATIVO'} no Firebase.`);
+      } catch (_) {}
+    };
+
+    window.renderUsuarios = () => {
+      const el = document.getElementById('lista-usuarios');
+      if (!el) return;
+      el.innerHTML = state.usuarios.map(u => {
+        const estaAtivo = u.ativo !== false;
+        const perfilLabel = (u.perfil || 'socio').toUpperCase();
+        return `
+          <div class="card ${!estaAtivo ? 'card-inativo' : ''}">
+            <div class="flex justify-between items-center flex-wrap gap-1">
+              <div>
+                <span class="badge badge-info">${perfilLabel}</span>
+                <span class="badge ${estaAtivo ? 'badge-success' : 'badge-danger'}">${estaAtivo ? 'ATIVO' : 'INATIVO'}</span>
+                <strong> ${u.nome}</strong>
+              </div>
+              <span class="text-xs text-muted">${u.email}</span>
+            </div>
+            <div class="flex gap-1 mt-2 flex-wrap">
+              <button class="btn-secondary btn-sm" onclick="editarUsuario('${u.id}')">✏️ Editar</button>
+              <button class="btn-secondary btn-sm" onclick="alternarStatusUsuario('${u.id}')">${estaAtivo ? 'Inativar' : 'Ativar'}</button>
+            </div>
+          </div>
+        `;
+      }).join('') || '<p class="text-sm text-muted">Nenhum usuário listado.</p>';
+    };
 
     function popularSelects() {
       const clientesAtivos = state.clientes.filter(c => c.ativo !== false);
@@ -2863,7 +3070,6 @@
     };
 
     async function getDocsSafeLogs() {
-      const { getDocs } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");
       const q = query(collection(db, 'logs_auditoria'), orderBy('criadoEm', 'desc'), limit(25));
       const s = await getDocs(q);
       return s.docs.map(d => d.data());

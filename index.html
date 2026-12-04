@@ -101,6 +101,7 @@
       background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
       padding: 14px; box-shadow: var(--shadow);
     }
+    .card-inativo { opacity: 0.72; border-style: dashed; }
     .badge {
       display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 700;
     }
@@ -242,7 +243,7 @@
           <h2 style="font-size: 1.1rem;">Dashboard Executivo</h2>
           <div class="flex gap-1">
             <button class="btn-primary btn-sm" onclick="openModal('modal-prazo')">+ Prazo / Audiência</button>
-            <button class="btn-secondary btn-sm" onclick="openModal('modal-cliente')">+ Cliente</button>
+            <button class="btn-secondary btn-sm" onclick="abrirNovoCliente()">+ Cliente</button>
           </div>
         </div>
 
@@ -272,7 +273,7 @@
             <div style="font-size: 1.3rem; font-weight: 800;" class="mt-1" id="stat-processos">0</div>
           </div>
           <div class="card">
-            <div class="text-xs text-muted font-bold">CLIENTES CADASTRADOS</div>
+            <div class="text-xs text-muted font-bold">CLIENTES ATIVOS</div>
             <div style="font-size: 1.3rem; font-weight: 800;" class="mt-1" id="stat-clientes">0</div>
           </div>
           <div class="card">
@@ -307,10 +308,19 @@
       <section id="view-clientes" class="view-section hidden">
         <div class="flex items-center justify-between mb-2">
           <h2 style="font-size: 1.1rem;">CRM & Clientes</h2>
-          <button class="btn-primary btn-sm" onclick="openModal('modal-cliente')">+ Novo Cliente</button>
+          <button class="btn-primary btn-sm" onclick="abrirNovoCliente()">+ Novo Cliente</button>
         </div>
-        <div class="mb-2">
-          <input type="text" id="busca-cliente" placeholder="Buscar cliente por nome, CPF/CNPJ ou telefone..." oninput="renderClientes()" />
+        <div class="grid-2 mb-2">
+          <div>
+            <input type="text" id="busca-cliente" placeholder="Buscar cliente por nome, CPF/CNPJ ou telefone..." oninput="renderClientes()" />
+          </div>
+          <div>
+            <select id="filtro-status-cliente" onchange="renderClientes()">
+              <option value="todos">Todos os clientes (Ativos e Inativos)</option>
+              <option value="ativo">Apenas ativos</option>
+              <option value="inativo">Apenas inativos</option>
+            </select>
+          </div>
         </div>
         <div id="lista-clientes" class="flex" style="flex-direction: column; gap: 10px;"></div>
       </section>
@@ -387,20 +397,28 @@
     </nav>
   </div>
 
-  <!-- MODAL: NOVO CLIENTE -->
+  <!-- MODAL: NOVO / EDITAR CLIENTE -->
   <div id="modal-cliente" class="modal-backdrop hidden">
     <div class="modal-card">
       <div class="flex justify-between items-center mb-2">
-        <h3>Cadastro de Cliente (CRM)</h3>
+        <h3 id="modal-cliente-titulo">Cadastro de Cliente (CRM)</h3>
         <button class="btn-secondary btn-sm" onclick="closeModal('modal-cliente')">✕</button>
       </div>
       <form id="form-cliente">
-        <div class="grid-2">
+        <input type="hidden" id="cli-edit-id" />
+        <div class="grid-3">
           <div>
             <label>Tipo de Pessoa</label>
             <select id="cli-tipo" onchange="aplicarMascaraCpfCnpj()">
               <option value="PF">Pessoa Física (PF)</option>
               <option value="PJ">Pessoa Jurídica (PJ)</option>
+            </select>
+          </div>
+          <div>
+            <label>Situação do Cadastro</label>
+            <select id="cli-ativo">
+              <option value="true">Ativo</option>
+              <option value="false">Inativo</option>
             </select>
           </div>
           <div>
@@ -458,7 +476,7 @@
         </div>
         <div class="flex justify-between mt-3">
           <button type="button" class="btn-secondary" onclick="closeModal('modal-cliente')">Cancelar</button>
-          <button type="submit" class="btn-primary">Salvar Cliente</button>
+          <button type="submit" class="btn-primary" id="btn-salvar-cliente">Salvar Cliente</button>
         </div>
       </form>
     </div>
@@ -723,7 +741,7 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
     import {
-      getFirestore, collection, doc, getDoc, setDoc, addDoc, updateDoc,
+      getFirestore, collection, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc,
       onSnapshot, query, orderBy, limit, serverTimestamp
     } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
@@ -925,7 +943,7 @@
     // LISTENERS EM TEMPO REAL (FIRESTORE)
     function iniciarListenersFirestore() {
       onSnapshot(query(collection(db, 'clientes'), orderBy('nomeRazao')), (snap) => {
-        state.clientes = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        state.clientes = snap.docs.map(d => ({ id: d.id, ativo: d.data().ativo !== false, ...d.data() }));
         renderClientes();
         atualizarDashboard();
       });
@@ -950,7 +968,8 @@
     }
 
     function popularSelects() {
-      const optsClientes = '<option value="">Selecione...</option>' + state.clientes.map(c => `<option value="${c.id}">${c.nomeRazao}</option>`).join('');
+      const clientesAtivos = state.clientes.filter(c => c.ativo !== false);
+      const optsClientes = '<option value="">Selecione...</option>' + clientesAtivos.map(c => `<option value="${c.id}">${c.nomeRazao}</option>`).join('');
       document.getElementById('proc-cliente').innerHTML = optsClientes;
       document.getElementById('fin-cliente').innerHTML = optsClientes;
       document.getElementById('doc-cliente').innerHTML = optsClientes;
@@ -982,7 +1001,7 @@
       document.getElementById('stat-amanha').textContent = cAmanha;
       document.getElementById('stat-semana').textContent = cSemana;
       document.getElementById('stat-processos').textContent = state.processos.filter(p => p.status !== 'Arquivado').length;
-      document.getElementById('stat-clientes').textContent = state.clientes.length;
+      document.getElementById('stat-clientes').textContent = state.clientes.filter(c => c.ativo !== false).length;
 
       const emAberto = state.financeiro
         .filter(f => f.status === 'Em aberto' && f.categoria !== 'Despesa Escritório')
@@ -1007,7 +1026,65 @@
       `).join('');
     }
 
-    // CLIENTES (CRM)
+    // CLIENTES (CRM, EDIÇÃO, LOGS E EXCLUSÃO SEGURA)
+    window.abrirNovoCliente = () => {
+      document.getElementById('form-cliente').reset();
+      document.getElementById('cli-edit-id').value = '';
+      document.getElementById('cli-ativo').value = 'true';
+      document.getElementById('modal-cliente-titulo').textContent = 'Cadastro de Cliente (CRM)';
+      document.getElementById('btn-salvar-cliente').textContent = 'Salvar Cliente';
+      openModal('modal-cliente');
+    };
+
+    window.editarCliente = (id) => {
+      const c = state.clientes.find(x => x.id === id);
+      if (!c) return;
+      document.getElementById('cli-edit-id').value = c.id;
+      document.getElementById('cli-tipo').value = c.tipoPessoa || 'PF';
+      document.getElementById('cli-ativo').value = String(c.ativo !== false);
+      document.getElementById('cli-nome').value = c.nomeRazao || '';
+      document.getElementById('cli-doc').value = c.cpfCnpj || '';
+      document.getElementById('cli-rg').value = c.rg || '';
+      document.getElementById('cli-estado-civil').value = c.estadoCivil || '';
+      document.getElementById('cli-profissao').value = c.profissao || '';
+      document.getElementById('cli-tel').value = c.telefone || '';
+      document.getElementById('cli-email').value = c.email || '';
+      document.getElementById('cli-cep').value = c.cep || '';
+      document.getElementById('cli-endereco').value = c.endereco || '';
+      document.getElementById('cli-doc-url').value = c.docUrl || '';
+      document.getElementById('cli-obs').value = c.observacoes || '';
+      document.getElementById('modal-cliente-titulo').textContent = `Editar Cliente • ${c.nomeRazao}`;
+      document.getElementById('btn-salvar-cliente').textContent = 'Salvar Alterações';
+      openModal('modal-cliente');
+    };
+
+    function descreverAlteracoesCliente(anterior, novo) {
+      const campos = [
+        ['tipoPessoa', 'Tipo'],
+        ['ativo', 'Situação'],
+        ['nomeRazao', 'Nome/Razão'],
+        ['cpfCnpj', 'CPF/CNPJ'],
+        ['rg', 'RG'],
+        ['estadoCivil', 'Estado Civil'],
+        ['profissao', 'Profissão'],
+        ['telefone', 'Telefone'],
+        ['email', 'E-mail'],
+        ['cep', 'CEP'],
+        ['endereco', 'Endereço'],
+        ['docUrl', 'Link Anexos'],
+        ['observacoes', 'Observações']
+      ];
+      const diffs = [];
+      for (const [chave, rotulo] of campos) {
+        const valAnt = chave === 'ativo' ? (anterior.ativo !== false ? 'Ativo' : 'Inativo') : (anterior[chave] || '');
+        const valNovo = chave === 'ativo' ? (novo.ativo !== false ? 'Ativo' : 'Inativo') : (novo[chave] || '');
+        if (String(valAnt) !== String(valNovo)) {
+          diffs.push(`${rotulo}: "${valAnt || '-'}" → "${valNovo || '-'}"`);
+        }
+      }
+      return diffs.length ? diffs.join(' | ') : 'Dados revisados sem alteração de campo.';
+    }
+
     window.buscarCepCliente = async () => {
       const cep = document.getElementById('cli-cep').value.replace(/\D/g, '');
       if (cep.length !== 8) return;
@@ -1023,8 +1100,10 @@
 
     document.getElementById('form-cliente').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const editId = document.getElementById('cli-edit-id').value;
       const payload = {
         tipoPessoa: document.getElementById('cli-tipo').value,
+        ativo: document.getElementById('cli-ativo').value === 'true',
         nomeRazao: document.getElementById('cli-nome').value.trim(),
         cpfCnpj: document.getElementById('cli-doc').value.trim(),
         rg: document.getElementById('cli-rg').value.trim(),
@@ -1035,15 +1114,63 @@
         cep: document.getElementById('cli-cep').value.trim(),
         endereco: document.getElementById('cli-endereco').value.trim(),
         docUrl: document.getElementById('cli-doc-url').value.trim(),
-        observacoes: document.getElementById('cli-obs').value.trim(),
-        criadoEm: serverTimestamp()
+        observacoes: document.getElementById('cli-obs').value.trim()
       };
-      await addDoc(collection(db, 'clientes'), payload);
-      await registrarLog('Cadastro', 'Cliente', payload.nomeRazao);
+
+      if (editId) {
+        const anterior = state.clientes.find(c => c.id === editId) || {};
+        await updateDoc(doc(db, 'clientes', editId), {
+          ...payload,
+          atualizadoEm: serverTimestamp()
+        });
+        const resumoDiff = descreverAlteracoesCliente(anterior, payload);
+        await registrarLog('Edição', 'Cliente', `${payload.nomeRazao} — ${resumoDiff}`);
+        showToast('Cliente atualizado e registrado no log!');
+      } else {
+        await addDoc(collection(db, 'clientes'), {
+          ...payload,
+          criadoEm: serverTimestamp()
+        });
+        await registrarLog('Cadastro', 'Cliente', `${payload.nomeRazao} (${payload.cpfCnpj})`);
+        showToast('Cliente salvo com sucesso!');
+      }
+
       e.target.reset();
+      document.getElementById('cli-edit-id').value = '';
       closeModal('modal-cliente');
-      showToast('Cliente salvo com sucesso!');
     });
+
+    window.excluirCliente = async (id) => {
+      const cliente = state.clientes.find(c => c.id === id);
+      if (!cliente) return;
+
+      const processosVinculados = state.processos.filter(p =>
+        p.clienteId === id ||
+        (p.clienteNome && cliente.nomeRazao && p.clienteNome.trim().toLowerCase() === cliente.nomeRazao.trim().toLowerCase())
+      );
+
+      if (processosVinculados.length > 0) {
+        const confirmarDesativar = confirm(
+          `O cliente "${cliente.nomeRazao}" possui ${processosVinculados.length} processo(s) vinculado(s) e não pode ser excluído para preservar o histórico.\n\nDeseja DESATIVAR o cadastro do cliente?`
+        );
+        if (confirmarDesativar) {
+          await updateDoc(doc(db, 'clientes', id), {
+            ativo: false,
+            desativadoEm: serverTimestamp()
+          });
+          await registrarLog('Desativação', 'Cliente', `${cliente.nomeRazao} (${processosVinculados.length} processo(s) vinculado(s))`);
+          showToast('Cadastro do cliente mantido e marcado como INATIVO.');
+        }
+        return;
+      }
+
+      const confirmarExclusao = confirm(`Deseja excluir permanentemente o cliente "${cliente.nomeRazao}"? Não há processos vinculados a este cadastro.`);
+      if (!confirmarExclusao) return;
+
+      await deleteDoc(doc(db, 'clientes', id));
+      await registrarLog('Exclusão', 'Cliente', `${cliente.nomeRazao} (${cliente.cpfCnpj || 'sem documento'})`);
+      showToast('Cliente excluído com sucesso!');
+    };
 
     window.copiarQualificacao = (id) => {
       const c = state.clientes.find(x => x.id === id);
@@ -1057,25 +1184,35 @@
 
     window.renderClientes = () => {
       const termo = document.getElementById('busca-cliente').value.toLowerCase();
-      const filtrados = state.clientes.filter(c =>
-        c.nomeRazao?.toLowerCase().includes(termo) ||
-        c.cpfCnpj?.toLowerCase().includes(termo) ||
-        c.telefone?.toLowerCase().includes(termo)
-      );
+      const filtroStatus = document.getElementById('filtro-status-cliente')?.value || 'todos';
+      const filtrados = state.clientes.filter(c => {
+        const estaAtivo = c.ativo !== false;
+        if (filtroStatus === 'ativo' && !estaAtivo) return false;
+        if (filtroStatus === 'inativo' && estaAtivo) return false;
+        return (
+          c.nomeRazao?.toLowerCase().includes(termo) ||
+          c.cpfCnpj?.toLowerCase().includes(termo) ||
+          c.telefone?.toLowerCase().includes(termo)
+        );
+      });
 
       document.getElementById('lista-clientes').innerHTML = filtrados.map(c => {
         const zap = (c.telefone || '').replace(/\D/g, '');
+        const estaAtivo = c.ativo !== false;
         return `
-          <div class="card">
-            <div class="flex justify-between items-center">
+          <div class="card ${!estaAtivo ? 'card-inativo' : ''}">
+            <div class="flex justify-between items-center flex-wrap gap-1">
               <div>
                 <span class="badge badge-info">${c.tipoPessoa}</span>
+                <span class="badge ${estaAtivo ? 'badge-success' : 'badge-danger'}">${estaAtivo ? 'ATIVO' : 'INATIVO'}</span>
                 <strong> ${c.nomeRazao}</strong>
               </div>
               <span class="text-xs text-muted">${c.cpfCnpj}</span>
             </div>
             <div class="text-xs text-muted mt-1">📞 ${c.telefone} ${c.endereco ? '• 📍 ' + c.endereco : ''}</div>
             <div class="flex gap-1 mt-2 flex-wrap">
+              <button class="btn-secondary btn-sm" onclick="editarCliente('${c.id}')">✏️ Editar</button>
+              <button class="btn-danger btn-sm" onclick="excluirCliente('${c.id}')">🗑️ Excluir</button>
               <button class="btn-secondary btn-sm" onclick="copiarQualificacao('${c.id}')">📋 Copiar Qualificação</button>
               ${zap ? `<a href="https://wa.me/55${zap}" target="_blank" style="text-decoration:none;"><button type="button" class="btn-whatsapp btn-sm">WhatsApp</button></a>` : ''}
               ${c.docUrl ? `<a href="${c.docUrl}" target="_blank" style="text-decoration:none;"><button type="button" class="btn-secondary btn-sm">📂 Anexos</button></a>` : ''}

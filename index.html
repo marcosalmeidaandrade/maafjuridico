@@ -125,6 +125,35 @@
     .badge-success { background: var(--success-bg); color: var(--success); }
     .badge-info { background: rgba(2, 132, 199, 0.14); color: var(--accent); }
 
+    /* AVATAR & LIGHTBOX TELA CHEIA */
+    .perfil-card-layout { display: flex; align-items: flex-start; gap: 12px; }
+    .perfil-card-body { flex: 1; min-width: 0; }
+    .avatar-box {
+      width: 54px; height: 54px; border-radius: 50%; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      background: var(--surface-2); border: 2px solid var(--border);
+      color: var(--primary); font-weight: 800; font-size: 0.95rem; overflow: hidden;
+    }
+    .avatar-img {
+      width: 100%; height: 100%; object-fit: cover; cursor: zoom-in; display: block;
+    }
+    .avatar-preview-box {
+      width: 68px; height: 68px; border-radius: 50%; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      background: var(--surface-2); border: 2px solid var(--border);
+      color: var(--primary); font-weight: 800; font-size: 1rem; overflow: hidden;
+    }
+    #lightbox-foto {
+      position: fixed; inset: 0; z-index: 300;
+      background: rgba(2, 6, 23, 0.94);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 18px; cursor: zoom-out;
+    }
+    #lightbox-foto img {
+      max-width: 96vw; max-height: 86vh; object-fit: contain;
+      border-radius: 10px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+    }
+
     /* MARCA / LOGOS */
     .brand-logo-box {
       display: inline-flex; align-items: center; justify-content: center;
@@ -237,6 +266,12 @@
 
   <!-- TOAST -->
   <div id="toast" class="hidden"></div>
+
+  <!-- LIGHTBOX DE FOTO EM TELA CHEIA -->
+  <div id="lightbox-foto" class="hidden" onclick="fecharLightboxFoto()">
+    <img id="lightbox-foto-img" src="" alt="Foto em tela cheia" onclick="event.stopPropagation(); fecharLightboxFoto();" />
+    <div class="text-xs mt-2" id="lightbox-foto-legenda" style="color: #e2e8f0; text-align: center;">Clique na foto para retornar</div>
+  </div>
 
   <!-- TELA DE LOGIN -->
   <section id="login-screen">
@@ -495,6 +530,20 @@
       </div>
       <form id="form-cliente">
         <input type="hidden" id="cli-edit-id" />
+        <input type="hidden" id="cli-foto-url" />
+        <input type="hidden" id="cli-foto-public-id" />
+
+        <div class="flex items-center gap-3 mb-2 flex-wrap" style="background: var(--surface-2); padding: 10px; border-radius: 10px; border: 1px solid var(--border);">
+          <div class="avatar-preview-box" id="cli-foto-preview-box">👤</div>
+          <div style="flex: 1; min-width: 210px;">
+            <label>Foto do Cliente (Cloudinary)</label>
+            <input type="file" id="cli-foto-file" accept="image/*" onchange="preencherPreviewFotoModal('cli')" />
+            <div class="flex gap-1 mt-1 flex-wrap">
+              <button type="button" class="btn-secondary btn-sm" id="btn-remover-foto-cli" onclick="removerFotoModal('cli')">Remover Foto</button>
+            </div>
+          </div>
+        </div>
+
         <div class="grid-3">
           <div>
             <label>Tipo de Pessoa</label>
@@ -650,6 +699,20 @@
       </div>
       <form id="form-advogado">
         <input type="hidden" id="adv-edit-id" />
+        <input type="hidden" id="adv-foto-url" />
+        <input type="hidden" id="adv-foto-public-id" />
+
+        <div class="flex items-center gap-3 mb-2 flex-wrap" style="background: var(--surface-2); padding: 10px; border-radius: 10px; border: 1px solid var(--border);">
+          <div class="avatar-preview-box" id="adv-foto-preview-box">⚖️</div>
+          <div style="flex: 1; min-width: 210px;">
+            <label>Foto do Advogado / Profissional (Cloudinary)</label>
+            <input type="file" id="adv-foto-file" accept="image/*" onchange="preencherPreviewFotoModal('adv')" />
+            <div class="flex gap-1 mt-1 flex-wrap">
+              <button type="button" class="btn-secondary btn-sm" id="btn-remover-foto-adv" onclick="removerFotoModal('adv')">Remover Foto</button>
+            </div>
+          </div>
+        </div>
+
         <div class="grid-2">
           <div>
             <label>Nome Completo do Advogado *</label>
@@ -1319,6 +1382,116 @@
         showToast(msg);
         throw err;
       }
+    }
+
+    // FOTO DE PERFIL (CLOUDINARY + AVATAR + TELA CHEIA)
+    function obterIniciais(nome = '') {
+      const partes = String(nome || '').trim().split(/\s+/).filter(Boolean);
+      if (!partes.length) return '👤';
+      if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+      return (partes[0][0] + partes[partes.length - 1][0]).toUpperCase();
+    }
+
+    function renderAvatarHtml(fotoUrl = '', nome = '', fallbackIcon = '👤') {
+      const iniciais = obterIniciais(nome) || fallbackIcon;
+      const safeNome = String(nome || 'Pessoa').replace(/"/g, '&quot;');
+      const safeUrl = String(fotoUrl || '').replace(/"/g, '&quot;');
+      if (safeUrl) {
+        return `
+          <div class="avatar-box" title="Clique na foto para abrir em tela cheia">
+            <img src="${safeUrl}" alt="${safeNome}" class="avatar-img" loading="lazy" onclick="abrirLightboxFoto('${safeUrl}', '${safeNome}')" />
+          </div>
+        `;
+      }
+      return `<div class="avatar-box">${iniciais}</div>`;
+    }
+
+    function atualizarCaixaPreviewFoto(prefixo, fotoUrl = '', nome = '') {
+      const box = document.getElementById(`${prefixo}-foto-preview-box`);
+      if (!box) return;
+      const iniciais = obterIniciais(nome) || (prefixo === 'adv' ? '⚖️' : '👤');
+      if (fotoUrl) {
+        const safeUrl = String(fotoUrl).replace(/"/g, '&quot;');
+        const safeNome = String(nome || 'Foto de perfil').replace(/"/g, '&quot;');
+        box.innerHTML = `<img src="${safeUrl}" alt="${safeNome}" class="avatar-img" onclick="abrirLightboxFoto('${safeUrl}', '${safeNome}')" />`;
+      } else {
+        box.textContent = iniciais;
+      }
+    }
+
+    window.preencherPreviewFotoModal = (prefixo) => {
+      const inputFile = document.getElementById(`${prefixo}-foto-file`);
+      const nome = document.getElementById(prefixo === 'adv' ? 'adv-nome' : 'cli-nome')?.value || '';
+      const file = inputFile?.files?.[0];
+      if (!file) {
+        const urlAtual = document.getElementById(`${prefixo}-foto-url`)?.value || '';
+        atualizarCaixaPreviewFoto(prefixo, urlAtual, nome);
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        atualizarCaixaPreviewFoto(prefixo, String(reader.result || ''), nome);
+      };
+      reader.readAsDataURL(file);
+    };
+
+    window.removerFotoModal = (prefixo) => {
+      const fileInput = document.getElementById(`${prefixo}-foto-file`);
+      const urlInput = document.getElementById(`${prefixo}-foto-url`);
+      const pubIdInput = document.getElementById(`${prefixo}-foto-public-id`);
+      const nome = document.getElementById(prefixo === 'adv' ? 'adv-nome' : 'cli-nome')?.value || '';
+      if (fileInput) fileInput.value = '';
+      if (urlInput) urlInput.value = '';
+      if (pubIdInput) pubIdInput.value = '';
+      atualizarCaixaPreviewFoto(prefixo, '', nome);
+    };
+
+    window.abrirLightboxFoto = (url, legenda = '') => {
+      if (!url) return;
+      const lb = document.getElementById('lightbox-foto');
+      const img = document.getElementById('lightbox-foto-img');
+      const leg = document.getElementById('lightbox-foto-legenda');
+      if (!lb || !img) return;
+      img.src = url;
+      img.alt = legenda || 'Foto em tela cheia';
+      if (leg) leg.textContent = legenda ? `${legenda} • Clique na foto para retornar` : 'Clique na foto para retornar';
+      lb.classList.remove('hidden');
+    };
+
+    window.fecharLightboxFoto = () => {
+      const lb = document.getElementById('lightbox-foto');
+      const img = document.getElementById('lightbox-foto-img');
+      if (lb) lb.classList.add('hidden');
+      if (img) img.src = '';
+    };
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !document.getElementById('lightbox-foto')?.classList.contains('hidden')) {
+        window.fecharLightboxFoto();
+      }
+    });
+
+    async function enviarFotoPerfilCloudinary(file, subpasta) {
+      if (!CLOUDINARY_CONFIG.cloudName || !CLOUDINARY_CONFIG.uploadPreset) {
+        throw new Error('Credenciais do Cloudinary não configuradas.');
+      }
+      if (!file.type.startsWith('image/')) {
+        throw new Error('Selecione um arquivo de imagem válido para a foto.');
+      }
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('upload_preset', CLOUDINARY_CONFIG.uploadPreset);
+      formData.append('folder', `${CLOUDINARY_CONFIG.folder}/${subpasta}`);
+
+      const resp = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(CLOUDINARY_CONFIG.cloudName)}/image/upload`, {
+        method: 'POST',
+        body: formData
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.secure_url) {
+        throw new Error(data.error?.message || 'Falha ao enviar foto para o Cloudinary.');
+      }
+      return data;
     }
 
     // VALIDAÇÕES JURÍDICAS (CPF, CNPJ, CNJ E CONFLITO DE INTERESSES)
@@ -2001,10 +2174,13 @@
       }
       document.getElementById('form-advogado').reset();
       document.getElementById('adv-edit-id').value = '';
+      document.getElementById('adv-foto-url').value = '';
+      document.getElementById('adv-foto-public-id').value = '';
       document.getElementById('adv-cpf-status').textContent = '';
       document.getElementById('adv-ativo').value = 'true';
       document.getElementById('adv-uf').value = 'RJ';
       document.getElementById('adv-tipo-oab').value = 'Principal';
+      atualizarCaixaPreviewFoto('adv', '', '');
       document.getElementById('modal-advogado-titulo').textContent = 'Cadastro de Advogado';
       document.getElementById('btn-salvar-advogado').textContent = 'Salvar Advogado';
       openModal('modal-advogado');
@@ -2018,6 +2194,9 @@
       const a = state.advogados.find(x => x.id === id);
       if (!a) return;
       document.getElementById('adv-edit-id').value = a.id;
+      document.getElementById('adv-foto-url').value = a.fotoUrl || '';
+      document.getElementById('adv-foto-public-id').value = a.fotoPublicId || '';
+      document.getElementById('adv-foto-file').value = '';
       document.getElementById('adv-nome').value = a.nome || '';
       document.getElementById('adv-cpf').value = a.cpf || '';
       aplicarMascaraCpfAdv();
@@ -2029,6 +2208,7 @@
       document.getElementById('adv-ativo').value = String(a.ativo !== false);
       document.getElementById('adv-cep').value = a.cep || '';
       document.getElementById('adv-endereco').value = a.endereco || '';
+      atualizarCaixaPreviewFoto('adv', a.fotoUrl || '', a.nome || '');
       document.getElementById('modal-advogado-titulo').textContent = `Editar Advogado • ${a.nome}`;
       document.getElementById('btn-salvar-advogado').textContent = 'Salvar Alterações';
       openModal('modal-advogado');
@@ -2060,41 +2240,70 @@
       }
 
       const editId = document.getElementById('adv-edit-id').value;
-      const payload = {
-        nome: document.getElementById('adv-nome').value.trim(),
-        cpf: cpfVal,
-        oab: document.getElementById('adv-oab').value.trim(),
-        uf: document.getElementById('adv-uf').value,
-        tipoOab: document.getElementById('adv-tipo-oab').value,
-        email: document.getElementById('adv-email').value.trim(),
-        telefone: document.getElementById('adv-tel').value.trim(),
-        ativo: document.getElementById('adv-ativo').value === 'true',
-        cep: document.getElementById('adv-cep').value.trim(),
-        endereco: document.getElementById('adv-endereco').value.trim()
-      };
+      const nomeVal = document.getElementById('adv-nome').value.trim();
+      let fotoUrl = document.getElementById('adv-foto-url').value.trim();
+      let fotoPublicId = document.getElementById('adv-foto-public-id').value.trim();
+      const fileFoto = document.getElementById('adv-foto-file')?.files?.[0];
+
+      const btnSalvar = document.getElementById('btn-salvar-advogado');
+      btnSalvar.disabled = true;
 
       try {
+        if (fileFoto) {
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            showToast('Sem conexão com a internet para enviar foto ao Cloudinary.');
+            return;
+          }
+          const upFoto = await enviarFotoPerfilCloudinary(fileFoto, `perfis/advogados/${editId || 'novo'}`);
+          fotoUrl = upFoto.secure_url;
+          fotoPublicId = upFoto.public_id || '';
+        }
+
+        const payload = {
+          nome: nomeVal,
+          cpf: cpfVal,
+          oab: document.getElementById('adv-oab').value.trim(),
+          uf: document.getElementById('adv-uf').value,
+          tipoOab: document.getElementById('adv-tipo-oab').value,
+          email: document.getElementById('adv-email').value.trim(),
+          telefone: document.getElementById('adv-tel').value.trim(),
+          ativo: document.getElementById('adv-ativo').value === 'true',
+          cep: document.getElementById('adv-cep').value.trim(),
+          endereco: document.getElementById('adv-endereco').value.trim(),
+          fotoUrl,
+          fotoPublicId
+        };
+
         if (editId) {
           await gravarNoFirestore(
             () => updateDoc(doc(db, 'advogados', editId), { ...payload, atualizadoEm: serverTimestamp() }),
             'Falha ao atualizar advogado no Firebase.'
           );
-          await registrarLog('Edição', 'Advogado', `${payload.nome} (${formatOabLabel(payload)})`, editId);
+          await registrarLog('Edição', 'Advogado', `${payload.nome} (${formatOabLabel(payload)})${fileFoto ? ' • Foto atualizada no Cloudinary' : ''}`, editId);
           showToast('Dados do advogado gravados no Firebase!');
         } else {
           const ref = await gravarNoFirestore(
             () => addDoc(collection(db, 'advogados'), { ...payload, criadoEm: serverTimestamp() }),
             'Falha ao cadastrar advogado no Firebase.'
           );
-          await registrarLog('Cadastro', 'Advogado', `${payload.nome} (${formatOabLabel(payload)})`, ref.id);
+          await registrarLog('Cadastro', 'Advogado', `${payload.nome} (${formatOabLabel(payload)})${fileFoto ? ' • Foto enviada ao Cloudinary' : ''}`, ref.id);
           showToast('Advogado gravado no Firebase!');
         }
 
         e.target.reset();
         document.getElementById('adv-edit-id').value = '';
+        document.getElementById('adv-foto-url').value = '';
+        document.getElementById('adv-foto-public-id').value = '';
         document.getElementById('adv-cpf-status').textContent = '';
+        atualizarCaixaPreviewFoto('adv', '', '');
         closeModal('modal-advogado');
-      } catch (_) {}
+      } catch (err) {
+        if (!err?.message?.includes('Firebase')) {
+          showToast(err?.message || 'Erro ao salvar advogado.');
+        }
+      } finally {
+        btnSalvar.disabled = false;
+      }
     });
 
     window.alternarStatusAdvogado = async (id) => {
@@ -2131,37 +2340,45 @@
         const estaAtivo = a.ativo !== false;
         return `
           <div class="card ${!estaAtivo ? 'card-inativo' : ''}">
-            <div class="flex justify-between items-center flex-wrap gap-1">
-              <div>
-                <span class="badge badge-info">${formatOabLabel(a)}</span>
-                <span class="badge ${estaAtivo ? 'badge-success' : 'badge-danger'}">${estaAtivo ? 'ATIVO' : 'INATIVO'}</span>
-                <strong> ${a.nome}</strong>
+            <div class="perfil-card-layout">
+              ${renderAvatarHtml(a.fotoUrl || '', a.nome || '', '⚖️')}
+              <div class="perfil-card-body">
+                <div class="flex justify-between items-center flex-wrap gap-1">
+                  <div>
+                    <span class="badge badge-info">${formatOabLabel(a)}</span>
+                    <span class="badge ${estaAtivo ? 'badge-success' : 'badge-danger'}">${estaAtivo ? 'ATIVO' : 'INATIVO'}</span>
+                    <strong> ${a.nome}</strong>
+                  </div>
+                  <span class="text-xs text-muted">CPF: ${a.cpf || '-'}</span>
+                </div>
+                <div class="text-xs text-muted mt-1">
+                  ✉️ ${a.email || '-'} • 📞 ${a.telefone || '-'}${a.endereco ? ' • 📍 ' + a.endereco : ''}
+                </div>
+                ${podeGerir ? `
+                  <div class="flex gap-1 mt-2 flex-wrap">
+                    <button class="btn-secondary btn-sm" onclick="editarAdvogado('${a.id}')">✏️ Editar</button>
+                    <button class="btn-secondary btn-sm" onclick="alternarStatusAdvogado('${a.id}')">${estaAtivo ? 'Inativar' : 'Ativar'}</button>
+                  </div>
+                ` : ''}
               </div>
-              <span class="text-xs text-muted">CPF: ${a.cpf || '-'}</span>
             </div>
-            <div class="text-xs text-muted mt-1">
-              ✉️ ${a.email || '-'} • 📞 ${a.telefone || '-'}${a.endereco ? ' • 📍 ' + a.endereco : ''}
-            </div>
-            ${podeGerir ? `
-              <div class="flex gap-1 mt-2 flex-wrap">
-                <button class="btn-secondary btn-sm" onclick="editarAdvogado('${a.id}')">✏️ Editar</button>
-                <button class="btn-secondary btn-sm" onclick="alternarStatusAdvogado('${a.id}')">${estaAtivo ? 'Inativar' : 'Ativar'}</button>
-              </div>
-            ` : ''}
           </div>
         `;
       }).join('') || '<p class="text-sm text-muted">Nenhum advogado cadastrado ainda. Clique em "+ Novo Advogado" para iniciar.</p>';
     };
 
-    // CLIENTES (CRM, EDIÇÃO, LGPD, LOGS E EXCLUSÃO SEGURA)
+    // CLIENTES (CRM, EDIÇÃO, FOTO, LGPD, LOGS E EXCLUSÃO SEGURA)
     window.abrirNovoCliente = () => {
       document.getElementById('form-cliente').reset();
       document.getElementById('cli-edit-id').value = '';
+      document.getElementById('cli-foto-url').value = '';
+      document.getElementById('cli-foto-public-id').value = '';
       document.getElementById('cli-ativo').value = 'true';
       document.getElementById('cli-dado-sensivel').value = 'padrao';
       document.getElementById('cli-base-legal').value = 'Execução de contrato / Mandato judicial (Art. 7º, V e Art. 11, II, d)';
       document.getElementById('cli-doc-status').textContent = '';
       document.getElementById('cli-conflito-alerta').classList.add('hidden');
+      atualizarCaixaPreviewFoto('cli', '', '');
       document.getElementById('modal-cliente-titulo').textContent = 'Cadastro de Cliente (CRM)';
       document.getElementById('btn-salvar-cliente').textContent = 'Salvar Cliente';
       openModal('modal-cliente');
@@ -2171,6 +2388,9 @@
       const c = state.clientes.find(x => x.id === id);
       if (!c) return;
       document.getElementById('cli-edit-id').value = c.id;
+      document.getElementById('cli-foto-url').value = c.fotoUrl || '';
+      document.getElementById('cli-foto-public-id').value = c.fotoPublicId || '';
+      document.getElementById('cli-foto-file').value = '';
       document.getElementById('cli-tipo').value = c.tipoPessoa || 'PF';
       document.getElementById('cli-ativo').value = String(c.ativo !== false);
       document.getElementById('cli-nome').value = c.nomeRazao || '';
@@ -2186,6 +2406,7 @@
       document.getElementById('cli-base-legal').value = c.baseLegal || 'Execução de contrato / Mandato judicial (Art. 7º, V e Art. 11, II, d)';
       document.getElementById('cli-doc-url').value = c.docUrl || '';
       document.getElementById('cli-obs').value = c.observacoes || '';
+      atualizarCaixaPreviewFoto('cli', c.fotoUrl || '', c.nomeRazao || '');
       document.getElementById('modal-cliente-titulo').textContent = `Editar Cliente • ${c.nomeRazao}`;
       document.getElementById('btn-salvar-cliente').textContent = 'Salvar Alterações';
       openModal('modal-cliente');
@@ -2208,6 +2429,7 @@
         ['dadoSensivel', 'Dado Sensível'],
         ['baseLegal', 'Base Legal'],
         ['docUrl', 'Link Anexos'],
+        ['fotoUrl', 'Foto Perfil'],
         ['observacoes', 'Observações']
       ];
       const diffs = [];
@@ -2245,34 +2467,54 @@
         return;
       }
 
-      const payload = {
-        tipoPessoa,
-        ativo: document.getElementById('cli-ativo').value === 'true',
-        nomeRazao: document.getElementById('cli-nome').value.trim(),
-        cpfCnpj,
-        rg: document.getElementById('cli-rg').value.trim(),
-        estadoCivil: document.getElementById('cli-estado-civil').value.trim(),
-        profissao: document.getElementById('cli-profissao').value.trim(),
-        telefone: document.getElementById('cli-tel').value.trim(),
-        email: document.getElementById('cli-email').value.trim(),
-        cep: document.getElementById('cli-cep').value.trim(),
-        endereco: document.getElementById('cli-endereco').value.trim(),
-        dadoSensivel: document.getElementById('cli-dado-sensivel').value,
-        baseLegal: document.getElementById('cli-base-legal').value,
-        docUrl: document.getElementById('cli-doc-url').value.trim(),
-        observacoes: document.getElementById('cli-obs').value.trim()
-      };
+      const nomeVal = document.getElementById('cli-nome').value.trim();
+      let fotoUrl = document.getElementById('cli-foto-url').value.trim();
+      let fotoPublicId = document.getElementById('cli-foto-public-id').value.trim();
+      const fileFoto = document.getElementById('cli-foto-file')?.files?.[0];
 
-      const conflitos = detectarConflitoCliente({ idAtual: editId, nome: payload.nomeRazao, cpfCnpj: payload.cpfCnpj });
-      if (conflitos.length > 0) {
-        const prosseguir = confirm(
-          `ALERTA DE CONFLITO / DUPLICIDADE:\n\n${conflitos.join('\n')}\n\nDeseja prosseguir mesmo assim?`
-        );
-        if (!prosseguir) return;
-        await registrarLog('Alerta Conflito', 'Cliente', `${payload.nomeRazao} — ${conflitos.join(' | ')}`, editId);
-      }
+      const btnSalvar = document.getElementById('btn-salvar-cliente');
+      btnSalvar.disabled = true;
 
       try {
+        if (fileFoto) {
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            showToast('Sem conexão com a internet para enviar foto ao Cloudinary.');
+            return;
+          }
+          const upFoto = await enviarFotoPerfilCloudinary(fileFoto, `perfis/clientes/${editId || 'novo'}`);
+          fotoUrl = upFoto.secure_url;
+          fotoPublicId = upFoto.public_id || '';
+        }
+
+        const payload = {
+          tipoPessoa,
+          ativo: document.getElementById('cli-ativo').value === 'true',
+          nomeRazao: nomeVal,
+          cpfCnpj,
+          rg: document.getElementById('cli-rg').value.trim(),
+          estadoCivil: document.getElementById('cli-estado-civil').value.trim(),
+          profissao: document.getElementById('cli-profissao').value.trim(),
+          telefone: document.getElementById('cli-tel').value.trim(),
+          email: document.getElementById('cli-email').value.trim(),
+          cep: document.getElementById('cli-cep').value.trim(),
+          endereco: document.getElementById('cli-endereco').value.trim(),
+          dadoSensivel: document.getElementById('cli-dado-sensivel').value,
+          baseLegal: document.getElementById('cli-base-legal').value,
+          docUrl: document.getElementById('cli-doc-url').value.trim(),
+          observacoes: document.getElementById('cli-obs').value.trim(),
+          fotoUrl,
+          fotoPublicId
+        };
+
+        const conflitos = detectarConflitoCliente({ idAtual: editId, nome: payload.nomeRazao, cpfCnpj: payload.cpfCnpj });
+        if (conflitos.length > 0) {
+          const prosseguir = confirm(
+            `ALERTA DE CONFLITO / DUPLICIDADE:\n\n${conflitos.join('\n')}\n\nDeseja prosseguir mesmo assim?`
+          );
+          if (!prosseguir) return;
+          await registrarLog('Alerta Conflito', 'Cliente', `${payload.nomeRazao} — ${conflitos.join(' | ')}`, editId);
+        }
+
         if (editId) {
           const anterior = state.clientes.find(c => c.id === editId) || {};
           await gravarNoFirestore(
@@ -2293,10 +2535,19 @@
 
         e.target.reset();
         document.getElementById('cli-edit-id').value = '';
+        document.getElementById('cli-foto-url').value = '';
+        document.getElementById('cli-foto-public-id').value = '';
         document.getElementById('cli-doc-status').textContent = '';
         document.getElementById('cli-conflito-alerta').classList.add('hidden');
+        atualizarCaixaPreviewFoto('cli', '', '');
         closeModal('modal-cliente');
-      } catch (_) {}
+      } catch (err) {
+        if (!err?.message?.includes('Firebase')) {
+          showToast(err?.message || 'Erro ao salvar cliente.');
+        }
+      } finally {
+        btnSalvar.disabled = false;
+      }
     });
 
     window.excluirCliente = async (id) => {
@@ -2373,23 +2624,28 @@
         const ehSensivel = c.dadoSensivel === 'sensivel';
         return `
           <div class="card ${!estaAtivo ? 'card-inativo' : ''}">
-            <div class="flex justify-between items-center flex-wrap gap-1">
-              <div>
-                <span class="badge badge-info">${c.tipoPessoa}</span>
-                <span class="badge ${estaAtivo ? 'badge-success' : 'badge-danger'}">${estaAtivo ? 'ATIVO' : 'INATIVO'}</span>
-                ${ehSensivel ? '<span class="badge badge-warning">LGPD • DADO SENSÍVEL</span>' : ''}
-                <strong> ${c.nomeRazao}</strong>
+            <div class="perfil-card-layout">
+              ${renderAvatarHtml(c.fotoUrl || '', c.nomeRazao || '', '👤')}
+              <div class="perfil-card-body">
+                <div class="flex justify-between items-center flex-wrap gap-1">
+                  <div>
+                    <span class="badge badge-info">${c.tipoPessoa}</span>
+                    <span class="badge ${estaAtivo ? 'badge-success' : 'badge-danger'}">${estaAtivo ? 'ATIVO' : 'INATIVO'}</span>
+                    ${ehSensivel ? '<span class="badge badge-warning">LGPD • DADO SENSÍVEL</span>' : ''}
+                    <strong> ${c.nomeRazao}</strong>
+                  </div>
+                  <span class="text-xs text-muted">${c.cpfCnpj}</span>
+                </div>
+                <div class="text-xs text-muted mt-1">📞 ${c.telefone} ${c.endereco ? '• 📍 ' + c.endereco : ''}</div>
+                ${c.baseLegal ? `<div class="text-xs text-muted mt-1">🛡️ Base legal: ${c.baseLegal}</div>` : ''}
+                <div class="flex gap-1 mt-2 flex-wrap">
+                  <button class="btn-secondary btn-sm" onclick="editarCliente('${c.id}')">✏️ Editar</button>
+                  <button class="btn-danger btn-sm" onclick="excluirCliente('${c.id}')">🗑️ Excluir</button>
+                  <button class="btn-secondary btn-sm" onclick="copiarQualificacao('${c.id}')">📋 Copiar Qualificação</button>
+                  ${zap ? `<a href="https://wa.me/55${zap}" target="_blank" style="text-decoration:none;"><button type="button" class="btn-whatsapp btn-sm">WhatsApp</button></a>` : ''}
+                  ${c.docUrl ? `<a href="${c.docUrl}" target="_blank" style="text-decoration:none;"><button type="button" class="btn-secondary btn-sm">📂 Anexos</button></a>` : ''}
+                </div>
               </div>
-              <span class="text-xs text-muted">${c.cpfCnpj}</span>
-            </div>
-            <div class="text-xs text-muted mt-1">📞 ${c.telefone} ${c.endereco ? '• 📍 ' + c.endereco : ''}</div>
-            ${c.baseLegal ? `<div class="text-xs text-muted mt-1">🛡️ Base legal: ${c.baseLegal}</div>` : ''}
-            <div class="flex gap-1 mt-2 flex-wrap">
-              <button class="btn-secondary btn-sm" onclick="editarCliente('${c.id}')">✏️ Editar</button>
-              <button class="btn-danger btn-sm" onclick="excluirCliente('${c.id}')">🗑️ Excluir</button>
-              <button class="btn-secondary btn-sm" onclick="copiarQualificacao('${c.id}')">📋 Copiar Qualificação</button>
-              ${zap ? `<a href="https://wa.me/55${zap}" target="_blank" style="text-decoration:none;"><button type="button" class="btn-whatsapp btn-sm">WhatsApp</button></a>` : ''}
-              ${c.docUrl ? `<a href="${c.docUrl}" target="_blank" style="text-decoration:none;"><button type="button" class="btn-secondary btn-sm">📂 Anexos</button></a>` : ''}
             </div>
           </div>
         `;

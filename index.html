@@ -286,6 +286,12 @@
 
       <form id="login-form" class="mt-2">
         <div class="mb-2">
+          <label>Advogado cadastrado</label>
+          <select id="login-adv-select" onchange="selecionarAdvogadoLogin()">
+            <option value="">Carregando advogados...</option>
+          </select>
+        </div>
+        <div class="mb-2">
           <label>E-mail de acesso</label>
           <input type="email" id="login-email" placeholder="advogado@escritorio.com.br" required />
         </div>
@@ -1353,6 +1359,53 @@
       ordemAnexos: 'desc'
     };
 
+    // SELETOR DE ADVOGADOS CADASTRADOS NA TELA DE LOGIN
+    async function carregarAdvogadosTelaLogin() {
+      const sel = document.getElementById('login-adv-select');
+      if (!sel) return;
+      try {
+        const snap = await getDocs(query(collection(db, 'advogados'), orderBy('nome')));
+        const ativos = snap.docs
+          .map(d => ({ id: d.id, ...d.data() }))
+          .filter(a => a.ativo !== false && a.email);
+
+        if (!ativos.length) {
+          sel.innerHTML = '<option value="__MANUAL__">Digite o e-mail manualmente abaixo</option>';
+          return;
+        }
+
+        sel.innerHTML =
+          '<option value="">Selecione um advogado...</option>' +
+          ativos.map(a => {
+            const oab = a.oab ? ` • OAB/${a.uf || ''} ${a.oab}`.trim() : '';
+            const label = `${a.nome || a.email}${oab}`;
+            return `<option value="${String(a.email).replace(/"/g, '&quot;')}">${label}</option>`;
+          }).join('') +
+          '<option value="__MANUAL__">Outro acesso (digitar e-mail)</option>';
+      } catch (e) {
+        sel.innerHTML = '<option value="__MANUAL__">Digite o e-mail manualmente abaixo</option>';
+      }
+    }
+
+    window.selecionarAdvogadoLogin = () => {
+      const sel = document.getElementById('login-adv-select');
+      const emailInput = document.getElementById('login-email');
+      const passInput = document.getElementById('login-password');
+      if (!sel || !emailInput) return;
+
+      if (sel.value === '__MANUAL__') {
+        emailInput.value = '';
+        emailInput.focus();
+        return;
+      }
+      if (sel.value) {
+        emailInput.value = sel.value;
+        passInput?.focus();
+      }
+    };
+
+    carregarAdvogadosTelaLogin();
+
     function isSocio() {
       return (state.perfil?.perfil || 'socio') === 'socio';
     }
@@ -1875,6 +1928,7 @@
         state.user = null;
         document.getElementById('login-screen').classList.remove('hidden');
         document.getElementById('app-shell').classList.add('hidden');
+        carregarAdvogadosTelaLogin();
         return;
       }
 

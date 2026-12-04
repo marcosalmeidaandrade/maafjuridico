@@ -658,14 +658,20 @@
       </div>
       <form id="form-usuario">
         <input type="hidden" id="usr-edit-id" />
+        <div class="mb-2">
+          <label>Vincular ao Advogado Cadastrado</label>
+          <select id="usr-advogado" onchange="aoSelecionarAdvogadoUsuario()">
+            <option value="">Sem vínculo com advogado</option>
+          </select>
+        </div>
         <div class="grid-2">
           <div>
             <label>Nome Completo *</label>
             <input type="text" id="usr-nome" placeholder="Ex: Dra. Ana Paula" required />
           </div>
           <div>
-            <label>E-mail de Acesso *</label>
-            <input type="email" id="usr-email" placeholder="ana@escritorio.com.br" required />
+            <label>E-mail de Acesso (mesmo do advogado vinculado) *</label>
+            <input type="email" id="usr-email" placeholder="ana@escritorio.com.br" oninput="aoAlterarEmailUsuario()" required />
           </div>
         </div>
         <div class="grid-2 mt-1">
@@ -686,7 +692,7 @@
           </div>
         </div>
         <p class="text-xs text-muted mt-2">
-          Nota: para o login por senha funcionar, o e-mail também deve existir em Firebase Authentication (a senha inicial é definida no painel do Firebase ou convite).
+          Ao vincular um advogado, o e-mail fica sincronizado para liberar o acesso na aplicação; a senha deve existir na conta do Firebase Authentication.
         </p>
         <div class="flex justify-between mt-3">
           <button type="button" class="btn-secondary" onclick="closeModal('modal-usuario')">Cancelar</button>
@@ -2040,7 +2046,44 @@
       });
     }
 
-    // CONFIGURAÇÕES: GESTÃO DE USUÁRIOS
+    // CONFIGURAÇÕES: GESTÃO DE USUÁRIOS E VÍNCULO COM ADVOGADO
+    function popularSelectAdvogadosUsuario(advogadoIdSelecionado = '') {
+      const sel = document.getElementById('usr-advogado');
+      if (!sel) return;
+      const lista = state.advogados.filter(a => a.ativo !== false || a.id === advogadoIdSelecionado);
+      sel.innerHTML =
+        '<option value="">Sem vínculo com advogado</option>' +
+        lista.map(a => `<option value="${a.id}">${a.nome} • ${formatOabLabel(a)}${a.email ? ' (' + a.email + ')' : ''}</option>`).join('');
+      if (advogadoIdSelecionado) {
+        sel.value = advogadoIdSelecionado;
+      }
+    }
+
+    window.aoSelecionarAdvogadoUsuario = () => {
+      const advId = document.getElementById('usr-advogado')?.value || '';
+      const nomeInput = document.getElementById('usr-nome');
+      const emailInput = document.getElementById('usr-email');
+      const perfilSel = document.getElementById('usr-perfil');
+      if (!advId) return;
+
+      const adv = state.advogados.find(a => a.id === advId);
+      if (!adv) return;
+
+      if (nomeInput && !nomeInput.value.trim()) {
+        nomeInput.value = adv.nome || '';
+      }
+      if (adv.email && emailInput) {
+        emailInput.value = adv.email.trim().toLowerCase();
+      }
+      if (perfilSel && perfilSel.value === 'estagiario') {
+        perfilSel.value = 'advogado';
+      }
+    };
+
+    window.aoAlterarEmailUsuario = () => {
+      // Mantém o e-mail do usuário como referência principal para sincronizar com o advogado vinculado
+    };
+
     window.abrirNovoUsuario = () => {
       if (!isSocio()) {
         showToast('Apenas usuários com perfil SÓCIO podem cadastrar usuários.');
@@ -2050,6 +2093,7 @@
       document.getElementById('usr-edit-id').value = '';
       document.getElementById('usr-perfil').value = 'advogado';
       document.getElementById('usr-ativo').value = 'true';
+      popularSelectAdvogadosUsuario('');
       document.getElementById('modal-usuario-titulo').textContent = 'Cadastro de Usuário';
       document.getElementById('btn-salvar-usuario').textContent = 'Salvar Usuário';
       openModal('modal-usuario');
@@ -2067,6 +2111,7 @@
       document.getElementById('usr-email').value = u.email || '';
       document.getElementById('usr-perfil').value = u.perfil || 'advogado';
       document.getElementById('usr-ativo').value = String(u.ativo !== false);
+      popularSelectAdvogadosUsuario(u.advogadoId || '');
       document.getElementById('modal-usuario-titulo').textContent = `Editar Usuário • ${u.nome}`;
       document.getElementById('btn-salvar-usuario').textContent = 'Salvar Alterações';
       openModal('modal-usuario');
@@ -2081,29 +2126,54 @@
 
       const editId = document.getElementById('usr-edit-id').value;
       const existente = editId ? state.usuarios.find(x => x.id === editId) : null;
+      const advId = document.getElementById('usr-advogado')?.value || '';
+      const adv = advId ? state.advogados.find(a => a.id === advId) : null;
+      const emailFinal = document.getElementById('usr-email').value.trim().toLowerCase();
+
       const payload = {
         nome: document.getElementById('usr-nome').value.trim(),
-        email: document.getElementById('usr-email').value.trim().toLowerCase(),
+        email: emailFinal,
         perfil: document.getElementById('usr-perfil').value,
         ativo: document.getElementById('usr-ativo').value === 'true',
-        uid: existente?.uid || ''
+        uid: existente?.uid || '',
+        advogadoId: adv ? adv.id : '',
+        advogadoNome: adv ? adv.nome : '',
+        advogadoOab: adv ? formatOabLabel(adv) : ''
       };
 
       try {
+        if (adv && (adv.email || '').trim().toLowerCase() !== emailFinal) {
+          await gravarNoFirestore(
+            () => updateDoc(doc(db, 'advogados', adv.id), { email: emailFinal, atualizadoEm: serverTimestamp() }),
+            'Falha ao sincronizar e-mail do advogado vinculado no Firebase.'
+          );
+          await registrarLog('Sincronização E-mail', 'Advogado', `${adv.nome} • E-mail atualizado para ${emailFinal}`, adv.id);
+        }
+
         if (editId) {
           await gravarNoFirestore(
             () => updateDoc(doc(db, 'usuarios', editId), { ...payload, atualizadoEm: serverTimestamp() }),
             'Falha ao atualizar usuário no Firebase.'
           );
-          await registrarLog('Edição', 'Usuário', `${payload.nome} (${payload.email}) • Perfil: ${payload.perfil.toUpperCase()}`, editId);
-          showToast('Usuário atualizado no Firebase!');
+          await registrarLog(
+            'Edição',
+            'Usuário',
+            `${payload.nome} (${payload.email}) • Perfil: ${payload.perfil.toUpperCase()}${adv ? ' • Advogado: ' + adv.nome : ''}`,
+            editId
+          );
+          showToast('Usuário atualizado e vinculado no Firebase!');
         } else {
           const ref = await gravarNoFirestore(
             () => addDoc(collection(db, 'usuarios'), { ...payload, criadoEm: serverTimestamp() }),
             'Falha ao cadastrar usuário no Firebase.'
           );
-          await registrarLog('Cadastro', 'Usuário', `${payload.nome} (${payload.email}) • Perfil: ${payload.perfil.toUpperCase()}`, ref.id);
-          showToast('Usuário gravado no Firebase!');
+          await registrarLog(
+            'Cadastro',
+            'Usuário',
+            `${payload.nome} (${payload.email}) • Perfil: ${payload.perfil.toUpperCase()}${adv ? ' • Advogado: ' + adv.nome : ''}`,
+            ref.id
+          );
+          showToast('Usuário gravado e vinculado no Firebase!');
         }
 
         e.target.reset();
@@ -2136,6 +2206,7 @@
       el.innerHTML = state.usuarios.map(u => {
         const estaAtivo = u.ativo !== false;
         const perfilLabel = (u.perfil || 'socio').toUpperCase();
+        const vinculoAdv = u.advogadoNome ? ` • ⚖️ ${u.advogadoNome}${u.advogadoOab ? ' (' + u.advogadoOab + ')' : ''}` : '';
         return `
           <div class="card ${!estaAtivo ? 'card-inativo' : ''}">
             <div class="flex justify-between items-center flex-wrap gap-1">
@@ -2146,6 +2217,7 @@
               </div>
               <span class="text-xs text-muted">${u.email}</span>
             </div>
+            ${vinculoAdv ? `<div class="text-xs text-muted mt-1">Vínculo:${vinculoAdv}</div>` : ''}
             <div class="flex gap-1 mt-2 flex-wrap">
               <button class="btn-secondary btn-sm" onclick="editarUsuario('${u.id}')">✏️ Editar</button>
               <button class="btn-secondary btn-sm" onclick="alternarStatusUsuario('${u.id}')">${estaAtivo ? 'Inativar' : 'Ativar'}</button>
@@ -2319,7 +2391,7 @@
           oab: document.getElementById('adv-oab').value.trim(),
           uf: document.getElementById('adv-uf').value,
           tipoOab: document.getElementById('adv-tipo-oab').value,
-          email: document.getElementById('adv-email').value.trim(),
+          email: document.getElementById('adv-email').value.trim().toLowerCase(),
           telefone: document.getElementById('adv-tel').value.trim(),
           ativo: document.getElementById('adv-ativo').value === 'true',
           cep: document.getElementById('adv-cep').value.trim(),

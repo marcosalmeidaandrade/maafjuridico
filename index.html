@@ -1165,6 +1165,28 @@
       ordemAnexos: 'desc'
     };
 
+    // GRAVAÇÃO DIRETA E CONFIRMADA NO FIREBASE FIRESTORE
+    async function gravarNoFirestore(operacaoFn, descricaoErro = 'Falha ao gravar no Firebase.') {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        const msg = 'Sem conexão com a internet. Conecte-se para gravar diretamente no Firebase.';
+        showToast(msg);
+        throw new Error(msg);
+      }
+      if (!auth.currentUser) {
+        const msg = 'Sessão expirada ou não autenticada. Faça login novamente.';
+        showToast(msg);
+        throw new Error(msg);
+      }
+      try {
+        return await operacaoFn();
+      } catch (err) {
+        console.error(descricaoErro, err);
+        const msg = `${descricaoErro} (${err?.code || err?.message || 'erro de rede/permissão'})`;
+        showToast(msg);
+        throw err;
+      }
+    }
+
     // VALIDAÇÕES JURÍDICAS (CPF, CNPJ, CNJ E CONFLITO DE INTERESSES)
     function validarCpfDigitos(cpfStr) {
       const n = (cpfStr || '').replace(/\D/g, '');
@@ -1556,7 +1578,7 @@
           perfil: 'socio',
           ativo: true
         };
-        await setDoc(userRef, novoPerfil);
+        await gravarNoFirestore(() => setDoc(userRef, novoPerfil), 'Falha ao criar perfil no Firebase.');
         state.perfil = novoPerfil;
       } else {
         state.perfil = snap.data();
@@ -1742,29 +1764,42 @@
         endereco: document.getElementById('adv-endereco').value.trim()
       };
 
-      if (editId) {
-        await updateDoc(doc(db, 'advogados', editId), { ...payload, atualizadoEm: serverTimestamp() });
-        await registrarLog('Edição', 'Advogado', `${payload.nome} (${formatOabLabel(payload)})`);
-        showToast('Dados do advogado atualizados!');
-      } else {
-        await addDoc(collection(db, 'advogados'), { ...payload, criadoEm: serverTimestamp() });
-        await registrarLog('Cadastro', 'Advogado', `${payload.nome} (${formatOabLabel(payload)})`);
-        showToast('Advogado cadastrado!');
-      }
+      try {
+        if (editId) {
+          await gravarNoFirestore(
+            () => updateDoc(doc(db, 'advogados', editId), { ...payload, atualizadoEm: serverTimestamp() }),
+            'Falha ao atualizar advogado no Firebase.'
+          );
+          await registrarLog('Edição', 'Advogado', `${payload.nome} (${formatOabLabel(payload)})`);
+          showToast('Dados do advogado gravados no Firebase!');
+        } else {
+          await gravarNoFirestore(
+            () => addDoc(collection(db, 'advogados'), { ...payload, criadoEm: serverTimestamp() }),
+            'Falha ao cadastrar advogado no Firebase.'
+          );
+          await registrarLog('Cadastro', 'Advogado', `${payload.nome} (${formatOabLabel(payload)})`);
+          showToast('Advogado gravado no Firebase!');
+        }
 
-      e.target.reset();
-      document.getElementById('adv-edit-id').value = '';
-      document.getElementById('adv-cpf-status').textContent = '';
-      closeModal('modal-advogado');
+        e.target.reset();
+        document.getElementById('adv-edit-id').value = '';
+        document.getElementById('adv-cpf-status').textContent = '';
+        closeModal('modal-advogado');
+      } catch (_) {}
     });
 
     window.alternarStatusAdvogado = async (id) => {
       const adv = state.advogados.find(a => a.id === id);
       if (!adv) return;
       const novoStatus = adv.ativo === false;
-      await updateDoc(doc(db, 'advogados', id), { ativo: novoStatus, atualizadoEm: serverTimestamp() });
-      await registrarLog(novoStatus ? 'Ativação' : 'Inativação', 'Advogado', `${adv.nome} (${formatOabLabel(adv)})`);
-      showToast(`Advogado marcado como ${novoStatus ? 'ATIVO' : 'INATIVO'}.`);
+      try {
+        await gravarNoFirestore(
+          () => updateDoc(doc(db, 'advogados', id), { ativo: novoStatus, atualizadoEm: serverTimestamp() }),
+          'Falha ao alterar situação do advogado no Firebase.'
+        );
+        await registrarLog(novoStatus ? 'Ativação' : 'Inativação', 'Advogado', `${adv.nome} (${formatOabLabel(adv)})`);
+        showToast(`Advogado marcado como ${novoStatus ? 'ATIVO' : 'INATIVO'} no Firebase.`);
+      } catch (_) {}
     };
 
     window.renderAdvogados = () => {
@@ -1913,29 +1948,31 @@
         await registrarLog('Alerta Conflito', 'Cliente', `${payload.nomeRazao} — ${conflitos.join(' | ')}`);
       }
 
-      if (editId) {
-        const anterior = state.clientes.find(c => c.id === editId) || {};
-        await updateDoc(doc(db, 'clientes', editId), {
-          ...payload,
-          atualizadoEm: serverTimestamp()
-        });
-        const resumoDiff = descreverAlteracoesCliente(anterior, payload);
-        await registrarLog('Edição', 'Cliente', `${payload.nomeRazao} — ${resumoDiff}`);
-        showToast('Cliente atualizado e registrado no log!');
-      } else {
-        await addDoc(collection(db, 'clientes'), {
-          ...payload,
-          criadoEm: serverTimestamp()
-        });
-        await registrarLog('Cadastro', 'Cliente', `${payload.nomeRazao} (${payload.cpfCnpj})`);
-        showToast('Cliente salvo com sucesso!');
-      }
+      try {
+        if (editId) {
+          const anterior = state.clientes.find(c => c.id === editId) || {};
+          await gravarNoFirestore(
+            () => updateDoc(doc(db, 'clientes', editId), { ...payload, atualizadoEm: serverTimestamp() }),
+            'Falha ao atualizar cliente no Firebase.'
+          );
+          const resumoDiff = descreverAlteracoesCliente(anterior, payload);
+          await registrarLog('Edição', 'Cliente', `${payload.nomeRazao} — ${resumoDiff}`);
+          showToast('Cliente atualizado no Firebase!');
+        } else {
+          await gravarNoFirestore(
+            () => addDoc(collection(db, 'clientes'), { ...payload, criadoEm: serverTimestamp() }),
+            'Falha ao cadastrar cliente no Firebase.'
+          );
+          await registrarLog('Cadastro', 'Cliente', `${payload.nomeRazao} (${payload.cpfCnpj})`);
+          showToast('Cliente gravado no Firebase!');
+        }
 
-      e.target.reset();
-      document.getElementById('cli-edit-id').value = '';
-      document.getElementById('cli-doc-status').textContent = '';
-      document.getElementById('cli-conflito-alerta').classList.add('hidden');
-      closeModal('modal-cliente');
+        e.target.reset();
+        document.getElementById('cli-edit-id').value = '';
+        document.getElementById('cli-doc-status').textContent = '';
+        document.getElementById('cli-conflito-alerta').classList.add('hidden');
+        closeModal('modal-cliente');
+      } catch (_) {}
     });
 
     window.excluirCliente = async (id) => {
@@ -1952,12 +1989,14 @@
           `O cliente "${cliente.nomeRazao}" possui ${processosVinculados.length} processo(s) vinculado(s) e não pode ser excluído para preservar o histórico.\n\nDeseja DESATIVAR o cadastro do cliente?`
         );
         if (confirmarDesativar) {
-          await updateDoc(doc(db, 'clientes', id), {
-            ativo: false,
-            desativadoEm: serverTimestamp()
-          });
-          await registrarLog('Desativação', 'Cliente', `${cliente.nomeRazao} (${processosVinculados.length} processo(s) vinculado(s))`);
-          showToast('Cadastro do cliente mantido e marcado como INATIVO.');
+          try {
+            await gravarNoFirestore(
+              () => updateDoc(doc(db, 'clientes', id), { ativo: false, desativadoEm: serverTimestamp() }),
+              'Falha ao desativar cliente no Firebase.'
+            );
+            await registrarLog('Desativação', 'Cliente', `${cliente.nomeRazao} (${processosVinculados.length} processo(s) vinculado(s))`);
+            showToast('Cliente marcado como INATIVO no Firebase.');
+          } catch (_) {}
         }
         return;
       }
@@ -1965,9 +2004,14 @@
       const confirmarExclusao = confirm(`Deseja excluir permanentemente o cliente "${cliente.nomeRazao}"? Não há processos vinculados a este cadastro.`);
       if (!confirmarExclusao) return;
 
-      await deleteDoc(doc(db, 'clientes', id));
-      await registrarLog('Exclusão', 'Cliente', `${cliente.nomeRazao} (${cliente.cpfCnpj || 'sem documento'})`);
-      showToast('Cliente excluído com sucesso!');
+      try {
+        await gravarNoFirestore(
+          () => deleteDoc(doc(db, 'clientes', id)),
+          'Falha ao excluir cliente no Firebase.'
+        );
+        await registrarLog('Exclusão', 'Cliente', `${cliente.nomeRazao} (${cliente.cpfCnpj || 'sem documento'})`);
+        showToast('Cliente excluído no Firebase!');
+      } catch (_) {}
     };
 
     window.copiarQualificacao = (id) => {
@@ -2159,30 +2203,30 @@
         linkTribunal: document.getElementById('proc-link').value.trim()
       };
 
-      if (editId) {
-        await updateDoc(doc(db, 'processos', editId), {
-          ...payload,
-          atualizadoEm: serverTimestamp()
-        });
-        const resumoDiff = descreverAlteracoesProcesso(anterior || {}, payload);
-        await registrarLog('Edição', 'Processo', `${payload.numeroCnj} — ${resumoDiff}`);
-        showToast('Processo atualizado e registrado no log!');
-      } else {
-        await addDoc(collection(db, 'processos'), {
-          ...payload,
-          andamentos: [],
-          anexos: [],
-          criadoEm: serverTimestamp()
-        });
-        await registrarLog('Cadastro', 'Processo', `${payload.numeroCnj} • Advogado: ${advogadoNome} (${advogadoOab})`);
-        showToast('Processo cadastrado e vinculado ao advogado!');
-      }
+      try {
+        if (editId) {
+          await gravarNoFirestore(
+            () => updateDoc(doc(db, 'processos', editId), { ...payload, atualizadoEm: serverTimestamp() }),
+            'Falha ao atualizar processo no Firebase.'
+          );
+          const resumoDiff = descreverAlteracoesProcesso(anterior || {}, payload);
+          await registrarLog('Edição', 'Processo', `${payload.numeroCnj} — ${resumoDiff}`);
+          showToast('Processo atualizado no Firebase!');
+        } else {
+          await gravarNoFirestore(
+            () => addDoc(collection(db, 'processos'), { ...payload, andamentos: [], anexos: [], criadoEm: serverTimestamp() }),
+            'Falha ao cadastrar processo no Firebase.'
+          );
+          await registrarLog('Cadastro', 'Processo', `${payload.numeroCnj} • Advogado: ${advogadoNome} (${advogadoOab})`);
+          showToast('Processo gravado no Firebase!');
+        }
 
-      e.target.reset();
-      document.getElementById('proc-edit-id').value = '';
-      document.getElementById('proc-cnj-status').textContent = '';
-      document.getElementById('proc-conflito-alerta').classList.add('hidden');
-      closeModal('modal-processo');
+        e.target.reset();
+        document.getElementById('proc-edit-id').value = '';
+        document.getElementById('proc-cnj-status').textContent = '';
+        document.getElementById('proc-conflito-alerta').classList.add('hidden');
+        closeModal('modal-processo');
+      } catch (_) {}
     });
 
     // CLOUDINARY: UPLOAD, EXCLUSÃO COM MOTIVO E ORDEM CRONOLÓGICA POR PROCESSO
@@ -2261,11 +2305,15 @@
         showToast('Selecione um arquivo para enviar.');
         return;
       }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        showToast('Sem conexão com a internet para enviar arquivo e gravar no Firebase.');
+        return;
+      }
 
       const btn = document.getElementById('btn-enviar-anexo');
       const statusEl = document.getElementById('anexo-upload-status');
       btn.disabled = true;
-      statusEl.textContent = 'Enviando arquivo ao Cloudinary...';
+      statusEl.textContent = 'Enviando arquivo ao Cloudinary e gravando no Firebase...';
 
       try {
         const up = await enviarArquivoParaCloudinary(file, procId);
@@ -2298,7 +2346,10 @@
         };
 
         const anexosAtualizados = [...(p.anexos || []), novoAnexo];
-        await updateDoc(doc(db, 'processos', procId), { anexos: anexosAtualizados });
+        await gravarNoFirestore(
+          () => updateDoc(doc(db, 'processos', procId), { anexos: anexosAtualizados }),
+          'Falha ao gravar referência do arquivo no Firebase.'
+        );
         await registrarLog(
           'Upload Cloudinary',
           'Processo',
@@ -2307,7 +2358,7 @@
 
         e.target.reset();
         statusEl.textContent = '';
-        showToast('Arquivo enviado e salvo em ordem cronológica!');
+        showToast('Arquivo enviado e gravado no Firebase em ordem cronológica!');
         renderListaAnexosProcesso(procId);
       } catch (err) {
         statusEl.textContent = err.message;
@@ -2362,17 +2413,22 @@
         return item;
       });
 
-      await updateDoc(doc(db, 'processos', procId), { anexos: anexosAtualizados });
-      await registrarLog(
-        'Exclusão Arquivo',
-        'Processo',
-        `${p.numeroCnj} • Arquivo: "${anexoAlvo?.titulo || anexoId}" (${anexoAlvo?.nomeOriginal || '-'}) • Motivo: ${motivo}`
-      );
+      try {
+        await gravarNoFirestore(
+          () => updateDoc(doc(db, 'processos', procId), { anexos: anexosAtualizados }),
+          'Falha ao gravar exclusão do arquivo no Firebase.'
+        );
+        await registrarLog(
+          'Exclusão Arquivo',
+          'Processo',
+          `${p.numeroCnj} • Arquivo: "${anexoAlvo?.titulo || anexoId}" (${anexoAlvo?.nomeOriginal || '-'}) • Motivo: ${motivo}`
+        );
 
-      e.target.reset();
-      closeModal('modal-excluir-anexo');
-      showToast('Arquivo marcado como EXCLUÍDO e motivo registrado!');
-      renderListaAnexosProcesso(procId);
+        e.target.reset();
+        closeModal('modal-excluir-anexo');
+        showToast('Exclusão gravada no Firebase com motivo!');
+        renderListaAnexosProcesso(procId);
+      } catch (_) {}
     });
 
     window.renderListaAnexosProcesso = (procId) => {
@@ -2449,9 +2505,14 @@
       const confirmar = confirm(`Deseja excluir permanentemente o processo ${p.numeroCnj}? Não há movimentações registradas neste processo.`);
       if (!confirmar) return;
 
-      await deleteDoc(doc(db, 'processos', id));
-      await registrarLog('Exclusão', 'Processo', `${p.numeroCnj} • Cliente: ${p.clienteNome} • Advogado: ${p.advogadoNome || '-'}`);
-      showToast('Processo excluído com sucesso!');
+      try {
+        await gravarNoFirestore(
+          () => deleteDoc(doc(db, 'processos', id)),
+          'Falha ao excluir processo no Firebase.'
+        );
+        await registrarLog('Exclusão', 'Processo', `${p.numeroCnj} • Cliente: ${p.clienteNome} • Advogado: ${p.advogadoNome || '-'}`);
+        showToast('Processo excluído no Firebase!');
+      } catch (_) {}
     };
 
     document.getElementById('form-desativar-processo').addEventListener('submit', async (e) => {
@@ -2461,22 +2522,27 @@
       const p = state.processos.find(x => x.id === id);
       if (!p || !motivo) return;
 
-      await updateDoc(doc(db, 'processos', id), {
-        ativo: false,
-        motivoDesativacao: motivo,
-        desativadoPor: state.perfil.nome || state.user?.email || 'Sistema',
-        desativadoEm: serverTimestamp()
-      });
+      try {
+        await gravarNoFirestore(
+          () => updateDoc(doc(db, 'processos', id), {
+            ativo: false,
+            motivoDesativacao: motivo,
+            desativadoPor: state.perfil.nome || state.user?.email || 'Sistema',
+            desativadoEm: serverTimestamp()
+          }),
+          'Falha ao desativar processo no Firebase.'
+        );
 
-      await registrarLog(
-        'Desativação',
-        'Processo',
-        `${p.numeroCnj} (${p.clienteNome}) • ${(p.andamentos || []).length} movimentação(ões) • Motivo: ${motivo}`
-      );
+        await registrarLog(
+          'Desativação',
+          'Processo',
+          `${p.numeroCnj} (${p.clienteNome}) • ${(p.andamentos || []).length} movimentação(ões) • Motivo: ${motivo}`
+        );
 
-      e.target.reset();
-      closeModal('modal-desativar-processo');
-      showToast('Processo desativado e motivo gravado no log!');
+        e.target.reset();
+        closeModal('modal-desativar-processo');
+        showToast('Processo desativado no Firebase e motivo gravado no log!');
+      } catch (_) {}
     });
 
     window.abrirAndamentos = (procId) => {
@@ -2537,12 +2603,18 @@
         autor: advogadoNome
       };
       const atualizados = [...(p.andamentos || []), novo];
-      await updateDoc(doc(db, 'processos', procId), { andamentos: atualizados });
-      await registrarLog('Movimentação', 'Processo', `${p.numeroCnj} • Advogado: ${advogadoNome} (${advOabFormatada}) — ${novo.descricaoCliente}`);
-      e.target.reset();
-      atualizarContadorNotaInterna();
-      closeModal('modal-andamento');
-      showToast('Movimentação registrada com vínculo do advogado!');
+
+      try {
+        await gravarNoFirestore(
+          () => updateDoc(doc(db, 'processos', procId), { andamentos: atualizados }),
+          'Falha ao gravar movimentação no Firebase.'
+        );
+        await registrarLog('Movimentação', 'Processo', `${p.numeroCnj} • Advogado: ${advogadoNome} (${advOabFormatada}) — ${novo.descricaoCliente}`);
+        e.target.reset();
+        atualizarContadorNotaInterna();
+        closeModal('modal-andamento');
+        showToast('Movimentação gravada no Firebase com vínculo do advogado!');
+      } catch (_) {}
     });
 
     window.renderProcessos = () => {
@@ -2615,17 +2687,28 @@
         status: 'Pendente',
         criadoEm: serverTimestamp()
       };
-      await addDoc(collection(db, 'prazos_audiencias'), payload);
-      await registrarLog('Agendamento', payload.tipo, `${payload.titulo} (${formatDateBR(payload.dataVencimento)})`);
-      e.target.reset();
-      closeModal('modal-prazo');
-      showToast('Lançado na agenda!');
+
+      try {
+        await gravarNoFirestore(
+          () => addDoc(collection(db, 'prazos_audiencias'), payload),
+          'Falha ao gravar compromisso na agenda no Firebase.'
+        );
+        await registrarLog('Agendamento', payload.tipo, `${payload.titulo} (${formatDateBR(payload.dataVencimento)})`);
+        e.target.reset();
+        closeModal('modal-prazo');
+        showToast('Compromisso gravado no Firebase!');
+      } catch (_) {}
     });
 
     window.concluirPrazo = async (id) => {
-      await updateDoc(doc(db, 'prazos_audiencias', id), { status: 'Concluído' });
-      await registrarLog('Conclusão', 'Prazo/Agenda', id);
-      showToast('Marcado como concluído!');
+      try {
+        await gravarNoFirestore(
+          () => updateDoc(doc(db, 'prazos_audiencias', id), { status: 'Concluído' }),
+          'Falha ao concluir prazo no Firebase.'
+        );
+        await registrarLog('Conclusão', 'Prazo/Agenda', id);
+        showToast('Marcado como concluído no Firebase!');
+      } catch (_) {}
     };
 
     window.filtrarAgenda = (status) => {
@@ -2697,17 +2780,28 @@
         descricao: document.getElementById('fin-desc').value.trim(),
         criadoEm: serverTimestamp()
       };
-      await addDoc(collection(db, 'financeiro_lancamentos'), payload);
-      await registrarLog('Financeiro', payload.categoria, `${payload.descricao} (${formatBRL(payload.valor)})`);
-      e.target.reset();
-      closeModal('modal-financeiro');
-      showToast('Lançamento financeiro salvo!');
+
+      try {
+        await gravarNoFirestore(
+          () => addDoc(collection(db, 'financeiro_lancamentos'), payload),
+          'Falha ao gravar lançamento financeiro no Firebase.'
+        );
+        await registrarLog('Financeiro', payload.categoria, `${payload.descricao} (${formatBRL(payload.valor)})`);
+        e.target.reset();
+        closeModal('modal-financeiro');
+        showToast('Lançamento financeiro gravado no Firebase!');
+      } catch (_) {}
     });
 
     window.baixarFinanceiro = async (id) => {
-      await updateDoc(doc(db, 'financeiro_lancamentos', id), { status: 'Pago' });
-      await registrarLog('Baixa Pagamento', 'Financeiro', id);
-      showToast('Pagamento confirmado!');
+      try {
+        await gravarNoFirestore(
+          () => updateDoc(doc(db, 'financeiro_lancamentos', id), { status: 'Pago' }),
+          'Falha ao confirmar pagamento no Firebase.'
+        );
+        await registrarLog('Baixa Pagamento', 'Financeiro', id);
+        showToast('Pagamento confirmado no Firebase!');
+      } catch (_) {}
     };
 
     window.renderFinanceiro = () => {

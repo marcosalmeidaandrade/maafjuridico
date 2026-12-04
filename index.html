@@ -109,6 +109,22 @@
     .badge-success { background: var(--success-bg); color: var(--success); }
     .badge-info { background: rgba(2, 132, 199, 0.14); color: var(--accent); }
 
+    /* MARCA / LOGOS */
+    .brand-logo-box {
+      display: inline-flex; align-items: center; justify-content: center;
+      background: #ffffff; border: 1px solid var(--border); border-radius: 10px;
+      padding: 6px 10px;
+    }
+    .login-logo-wrap {
+      display: flex; justify-content: center; margin-bottom: 12px;
+    }
+    .login-logo-wrap img {
+      max-width: 132px; width: 100%; height: auto; display: block;
+    }
+    .header-logo-img {
+      height: 34px; width: auto; display: block;
+    }
+
     /* LOGIN */
     #login-screen {
       min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px;
@@ -118,16 +134,15 @@
       background: var(--surface); width: 100%; max-width: 390px; padding: 26px;
       border-radius: 16px; box-shadow: 0 20px 40px rgba(0,0,0,0.28);
     }
-    .brand-tag { font-size: 0.72rem; font-weight: 800; letter-spacing: 1px; color: var(--accent); text-transform: uppercase; }
+    .brand-tag { font-size: 0.72rem; font-weight: 800; letter-spacing: 1px; color: var(--accent); text-transform: uppercase; text-align: center; }
 
     /* TOPBAR */
     header.topbar {
       position: sticky; top: 0; z-index: 40; background: var(--surface);
       border-bottom: 1px solid var(--border); padding: 10px 14px;
     }
-    .logo-title { font-weight: 800; font-size: 1.05rem; color: var(--primary); display: flex; align-items: center; gap: 8px; }
 
-    /* NAVEGAÇÃO INFERIOR / SUPERIOR */
+    /* NAVEGAÇÃO INFERIOR */
     nav.bottom-nav {
       position: fixed; bottom: 0; left: 0; right: 0; z-index: 50;
       background: var(--surface); border-top: 1px solid var(--border);
@@ -180,9 +195,13 @@
   <!-- TELA DE LOGIN -->
   <section id="login-screen">
     <div class="login-box">
+      <div class="login-logo-wrap">
+        <div class="brand-logo-box">
+          <img class="js-maaf-logo" src="logo.png" alt="MAAF Jurídico" />
+        </div>
+      </div>
       <div class="brand-tag">MAAF SISTEMAS</div>
-      <h1 style="font-size: 1.45rem; margin: 4px 0 6px;">MAAF Jurídico</h1>
-      <p class="text-sm text-muted mb-2">Controle de processos, prazos, clientes e honorários.</p>
+      <p class="text-sm text-muted mb-2" style="text-align: center; margin-top: 4px;">Controle de processos, prazos, clientes e honorários.</p>
 
       <form id="login-form" class="mt-2">
         <div class="mb-2">
@@ -202,8 +221,10 @@
   <!-- APLICAÇÃO PRINCIPAL -->
   <div id="app-shell" class="hidden">
     <header class="topbar flex items-center justify-between">
-      <div>
-        <div class="logo-title">⚖️ MAAF Jurídico</div>
+      <div class="flex items-center gap-2">
+        <div class="brand-logo-box" style="padding: 4px 8px;">
+          <img class="js-maaf-logo header-logo-img" src="logo.png" alt="MAAF Jurídico" />
+        </div>
         <div class="text-xs text-muted" id="user-info-bar">Carregando perfil...</div>
       </div>
       <div class="flex items-center gap-1">
@@ -335,7 +356,7 @@
               <input type="number" id="alv-custas" value="0" oninput="calcularAlvara()" />
             </div>
           </div>
-          <div class="mt-2 p-2" style="background: var(--surface-2); border-radius: 8px; padding: 10px;">
+          <div class="mt-2" style="background: var(--surface-2); border-radius: 8px; padding: 10px;">
             <span class="text-sm">Escritório: <strong id="alv-escritorio">R$ 0,00</strong> | </span>
             <span class="text-sm" style="color: var(--success);">Líquido Cliente: <strong id="alv-cliente">R$ 0,00</strong></span>
           </div>
@@ -377,7 +398,7 @@
         <div class="grid-2">
           <div>
             <label>Tipo de Pessoa</label>
-            <select id="cli-tipo">
+            <select id="cli-tipo" onchange="aplicarMascaraCpfCnpj()">
               <option value="PF">Pessoa Física (PF)</option>
               <option value="PJ">Pessoa Jurídica (PJ)</option>
             </select>
@@ -390,7 +411,7 @@
         <div class="grid-2 mt-1">
           <div>
             <label>CPF / CNPJ *</label>
-            <input type="text" id="cli-doc" placeholder="000.000.000-00" required />
+            <input type="text" id="cli-doc" placeholder="000.000.000-00" maxlength="18" oninput="aplicarMascaraCpfCnpj()" required />
           </div>
           <div>
             <label>RG / Inscrição</label>
@@ -410,7 +431,7 @@
         <div class="grid-2 mt-1">
           <div>
             <label>WhatsApp / Telefone *</label>
-            <input type="text" id="cli-tel" placeholder="(22) 99999-9999" required />
+            <input type="text" id="cli-tel" placeholder="(22) 99999-9999" maxlength="15" oninput="aplicarMascaraTelefone()" required />
           </div>
           <div>
             <label>E-mail</label>
@@ -420,7 +441,7 @@
         <div class="grid-3 mt-1">
           <div>
             <label>CEP (Busca automática)</label>
-            <input type="text" id="cli-cep" placeholder="28300-000" onblur="buscarCepCliente()" />
+            <input type="text" id="cli-cep" placeholder="28300-000" maxlength="9" oninput="aplicarMascaraCep()" onblur="buscarCepCliente()" />
           </div>
           <div style="grid-column: span 2;">
             <label>Endereço Completo (Rua, Nº, Bairro, Cidade/UF)</label>
@@ -454,7 +475,7 @@
         <div class="grid-2">
           <div>
             <label>Número CNJ *</label>
-            <input type="text" id="proc-cnj" placeholder="0000000-00.0000.0.00.0000" required />
+            <input type="text" id="proc-cnj" placeholder="0000000-00.0000.0.00.0000" maxlength="25" oninput="aplicarMascaraCnj()" required />
           </div>
           <div>
             <label>Cliente Vinculado *</label>
@@ -702,9 +723,26 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
     import {
-      getFirestore, collection, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc,
+      getFirestore, collection, doc, getDoc, setDoc, addDoc, updateDoc,
       onSnapshot, query, orderBy, limit, serverTimestamp
     } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    // LOGO OFICIAL DO MAAF JURÍDICO (arquivo local na raiz ou URL do Cloudinary)
+    const LOGO_MAAF_URL = "logo.png";
+    document.querySelectorAll('.js-maaf-logo').forEach(img => {
+      img.src = LOGO_MAAF_URL;
+      img.onerror = () => {
+        if (!img.dataset.fallbackApplied) {
+          img.dataset.fallbackApplied = "1";
+          img.style.display = "none";
+          const span = document.createElement("span");
+          span.textContent = "⚖️ MAAF Jurídico";
+          span.style.fontWeight = "800";
+          span.style.color = "#0f294a";
+          img.parentElement.appendChild(span);
+        }
+      };
+    });
 
     // CONFIGURAÇÃO DO SEU PROJETO FIREBASE (maafjuridico)
     const firebaseConfig = {
@@ -729,6 +767,57 @@
       prazos: [],
       financeiro: [],
       filtroAgenda: 'todos'
+    };
+
+    // MÁSCARAS EM TEMPO REAL
+    window.aplicarMascaraCpfCnpj = () => {
+      const input = document.getElementById('cli-doc');
+      const tipo = document.getElementById('cli-tipo').value;
+      let v = input.value.replace(/\D/g, '');
+      if (tipo === 'PF' || v.length <= 11) {
+        v = v.slice(0, 11);
+        v = v.replace(/(\d{3})(\d)/, '$1.$2');
+        v = v.replace(/(\d{3})(\d)/, '$1.$2');
+        v = v.replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+      } else {
+        v = v.slice(0, 14);
+        v = v.replace(/(\d{2})(\d)/, '$1.$2');
+        v = v.replace(/(\d{3})(\d)/, '$1.$2');
+        v = v.replace(/(\d{3})(\d)/, '$1/$2');
+        v = v.replace(/(\d{4})(\d{1,2})$/, '$1-$2');
+      }
+      input.value = v;
+    };
+
+    window.aplicarMascaraTelefone = () => {
+      const input = document.getElementById('cli-tel');
+      let v = input.value.replace(/\D/g, '').slice(0, 11);
+      if (v.length <= 10) {
+        v = v.replace(/(\d{2})(\d)/, '($1) $2');
+        v = v.replace(/(\d{4})(\d{1,4})$/, '$1-$2');
+      } else {
+        v = v.replace(/(\d{2})(\d)/, '($1) $2');
+        v = v.replace(/(\d{5})(\d{1,4})$/, '$1-$2');
+      }
+      input.value = v;
+    };
+
+    window.aplicarMascaraCep = () => {
+      const input = document.getElementById('cli-cep');
+      let v = input.value.replace(/\D/g, '').slice(0, 8);
+      v = v.replace(/(\d{5})(\d{1,3})$/, '$1-$2');
+      input.value = v;
+    };
+
+    window.aplicarMascaraCnj = () => {
+      const input = document.getElementById('proc-cnj');
+      let v = input.value.replace(/\D/g, '').slice(0, 20);
+      v = v.replace(/(\d{7})(\d)/, '$1-$2');
+      v = v.replace(/(\d{7}-\d{2})(\d)/, '$1.$2');
+      v = v.replace(/(\d{7}-\d{2}\.\d{4})(\d)/, '$1.$2');
+      v = v.replace(/(\d{7}-\d{2}\.\d{4}\.\d)(\d)/, '$1.$2');
+      v = v.replace(/(\d{7}-\d{2}\.\d{4}\.\d\.\d{2})(\d)/, '$1.$2');
+      input.value = v;
     };
 
     // HELPERS UI

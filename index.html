@@ -1,0 +1,1270 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MAAF Jurídico | Gestão Completa de Escritórios</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #0f294a;
+      --primary-light: #1e40af;
+      --accent: #0284c7;
+      --danger: #dc2626;
+      --danger-bg: #fee2e2;
+      --warning: #d97706;
+      --warning-bg: #fef3c7;
+      --success: #059669;
+      --success-bg: #d1fae5;
+      --whatsapp: #16a34a;
+      --shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+      --radius: 12px;
+    }
+
+    body.dark {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --border: #334155;
+      --primary: #38bdf8;
+      --primary-light: #0284c7;
+      --accent: #38bdf8;
+      --danger: #f87171;
+      --danger-bg: rgba(220, 38, 38, 0.18);
+      --warning: #fbbf24;
+      --warning-bg: rgba(217, 119, 6, 0.18);
+      --success: #34d399;
+      --success-bg: rgba(5, 150, 105, 0.18);
+      --shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 76px; transition: background 0.2s, color 0.2s; }
+
+    /* UTILITÁRIOS */
+    .hidden { display: none !important; }
+    .container { max-width: 1120px; margin: 0 auto; padding: 14px; }
+    .flex { display: flex; }
+    .items-center { align-items: center; }
+    .justify-between { justify-content: space-between; }
+    .gap-1 { gap: 6px; }
+    .gap-2 { gap: 10px; }
+    .gap-3 { gap: 14px; }
+    .flex-wrap { flex-wrap: wrap; }
+    .mt-1 { margin-top: 6px; }
+    .mt-2 { margin-top: 12px; }
+    .mt-3 { margin-top: 18px; }
+    .mb-2 { margin-bottom: 12px; }
+    .text-xs { font-size: 0.75rem; }
+    .text-sm { font-size: 0.85rem; }
+    .text-muted { color: var(--text-muted); }
+    .font-bold { font-weight: 700; }
+
+    /* BOTÕES E INPUTS */
+    button {
+      cursor: pointer; border: none; border-radius: 8px; padding: 9px 14px;
+      font-size: 0.85rem; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+    button:active { transform: scale(0.98); }
+    .btn-primary { background: var(--primary); color: #fff; }
+    body.dark .btn-primary { color: #0b1120; }
+    .btn-secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-danger { background: var(--danger-bg); color: var(--danger); }
+    .btn-whatsapp { background: var(--whatsapp); color: #fff; }
+    .btn-sm { padding: 6px 10px; font-size: 0.78rem; }
+
+    input, select, textarea {
+      width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font-size: 0.88rem; outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+    label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 680px) {
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+
+    /* CARDS & BADGES */
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 14px; box-shadow: var(--shadow);
+    }
+    .badge {
+      display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 700;
+    }
+    .badge-danger { background: var(--danger-bg); color: var(--danger); }
+    .badge-warning { background: var(--warning-bg); color: var(--warning); }
+    .badge-success { background: var(--success-bg); color: var(--success); }
+    .badge-info { background: rgba(2, 132, 199, 0.14); color: var(--accent); }
+
+    /* LOGIN */
+    #login-screen {
+      min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px;
+      background: linear-gradient(135deg, #0f294a 0%, #1e3a8a 100%);
+    }
+    .login-box {
+      background: var(--surface); width: 100%; max-width: 390px; padding: 26px;
+      border-radius: 16px; box-shadow: 0 20px 40px rgba(0,0,0,0.28);
+    }
+    .brand-tag { font-size: 0.72rem; font-weight: 800; letter-spacing: 1px; color: var(--accent); text-transform: uppercase; }
+
+    /* TOPBAR */
+    header.topbar {
+      position: sticky; top: 0; z-index: 40; background: var(--surface);
+      border-bottom: 1px solid var(--border); padding: 10px 14px;
+    }
+    .logo-title { font-weight: 800; font-size: 1.05rem; color: var(--primary); display: flex; align-items: center; gap: 8px; }
+
+    /* NAVEGAÇÃO INFERIOR / SUPERIOR */
+    nav.bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 50;
+      background: var(--surface); border-top: 1px solid var(--border);
+      display: flex; justify-content: space-around; padding: 6px 4px;
+    }
+    .nav-item {
+      background: transparent; color: var(--text-muted); flex-direction: column;
+      gap: 2px; padding: 6px 8px; font-size: 0.7rem; font-weight: 600; flex: 1;
+    }
+    .nav-item.active { color: var(--primary); }
+    .nav-icon { font-size: 1.15rem; }
+
+    /* FAROL DE PRAZOS */
+    .farol-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .farol-card { padding: 12px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface); }
+    .farol-num { font-size: 1.55rem; font-weight: 800; margin: 4px 0; }
+
+    /* MODAL */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65); z-index: 100;
+      display: flex; align-items: center; justify-content: center; padding: 14px;
+    }
+    .modal-card {
+      background: var(--surface); width: 100%; max-width: 620px; max-height: 90vh;
+      overflow-y: auto; border-radius: 14px; padding: 18px; border: 1px solid var(--border);
+    }
+
+    /* TOAST */
+    #toast {
+      position: fixed; top: 16px; right: 16px; z-index: 200; background: #0f172a; color: #fff;
+      padding: 10px 16px; border-radius: 10px; font-size: 0.84rem; font-weight: 600;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.25);
+    }
+
+    /* TIMELINE */
+    .timeline-item {
+      border-left: 2px solid var(--accent); padding-left: 12px; margin-bottom: 12px; position: relative;
+    }
+    .timeline-item::before {
+      content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--accent);
+      position: absolute; left: -5.5px; top: 4px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- TOAST -->
+  <div id="toast" class="hidden"></div>
+
+  <!-- TELA DE LOGIN -->
+  <section id="login-screen">
+    <div class="login-box">
+      <div class="brand-tag">MAAF SISTEMAS</div>
+      <h1 style="font-size: 1.45rem; margin: 4px 0 6px;">MAAF Jurídico</h1>
+      <p class="text-sm text-muted mb-2">Controle de processos, prazos, clientes e honorários.</p>
+
+      <form id="login-form" class="mt-2">
+        <div class="mb-2">
+          <label>E-mail de acesso</label>
+          <input type="email" id="login-email" placeholder="advogado@escritorio.com.br" required />
+        </div>
+        <div class="mb-2">
+          <label>Senha</label>
+          <input type="password" id="login-password" placeholder="••••••••" required />
+        </div>
+        <button type="submit" class="btn-primary" style="width: 100%; margin-top: 6px;">Entrar no Sistema</button>
+      </form>
+      <p id="login-error" class="text-xs mt-2" style="color: var(--danger);"></p>
+    </div>
+  </section>
+
+  <!-- APLICAÇÃO PRINCIPAL -->
+  <div id="app-shell" class="hidden">
+    <header class="topbar flex items-center justify-between">
+      <div>
+        <div class="logo-title">⚖️ MAAF Jurídico</div>
+        <div class="text-xs text-muted" id="user-info-bar">Carregando perfil...</div>
+      </div>
+      <div class="flex items-center gap-1">
+        <button class="btn-secondary btn-sm" onclick="openLogsModal()" id="btn-logs" title="Auditoria">📋 Logs</button>
+        <button class="btn-secondary btn-sm" onclick="toggleTheme()" id="btn-theme" title="Alternar Tema">🌓</button>
+        <button class="btn-danger btn-sm" onclick="logoutUser()">Sair</button>
+      </div>
+    </header>
+
+    <main class="container">
+
+      <!-- 1. DASHBOARD EXECUTIVO -->
+      <section id="view-dashboard" class="view-section">
+        <div class="flex items-center justify-between mb-2">
+          <h2 style="font-size: 1.1rem;">Dashboard Executivo</h2>
+          <div class="flex gap-1">
+            <button class="btn-primary btn-sm" onclick="openModal('modal-prazo')">+ Prazo / Audiência</button>
+            <button class="btn-secondary btn-sm" onclick="openModal('modal-cliente')">+ Cliente</button>
+          </div>
+        </div>
+
+        <!-- Farol de Prazos -->
+        <div class="farol-grid">
+          <div class="farol-card" style="border-left: 4px solid var(--danger);">
+            <div class="text-xs font-bold text-muted">VENCEM HOJE</div>
+            <div class="farol-num" style="color: var(--danger);" id="stat-hoje">0</div>
+            <div class="text-xs text-muted">Atenção imediata</div>
+          </div>
+          <div class="farol-card" style="border-left: 4px solid var(--warning);">
+            <div class="text-xs font-bold text-muted">AMANHÃ</div>
+            <div class="farol-num" style="color: var(--warning);" id="stat-amanha">0</div>
+            <div class="text-xs text-muted">Preparar revisão</div>
+          </div>
+          <div class="farol-card" style="border-left: 4px solid var(--accent);">
+            <div class="text-xs font-bold text-muted">PRÓXIMOS 7 DIAS</div>
+            <div class="farol-num" style="color: var(--accent);" id="stat-semana">0</div>
+            <div class="text-xs text-muted">Prazos e audiências</div>
+          </div>
+        </div>
+
+        <!-- Resumo Operacional & Financeiro -->
+        <div class="grid-3 mt-2">
+          <div class="card">
+            <div class="text-xs text-muted font-bold">PROCESSOS ATIVOS</div>
+            <div style="font-size: 1.3rem; font-weight: 800;" class="mt-1" id="stat-processos">0</div>
+          </div>
+          <div class="card">
+            <div class="text-xs text-muted font-bold">CLIENTES CADASTRADOS</div>
+            <div style="font-size: 1.3rem; font-weight: 800;" class="mt-1" id="stat-clientes">0</div>
+          </div>
+          <div class="card">
+            <div class="text-xs text-muted font-bold">HONORÁRIOS EM ABERTO</div>
+            <div style="font-size: 1.3rem; font-weight: 800; color: var(--success);" class="mt-1" id="stat-financeiro">R$ 0,00</div>
+          </div>
+        </div>
+
+        <!-- Pauta Urgente -->
+        <div class="card mt-3">
+          <div class="flex items-center justify-between mb-2">
+            <h3 style="font-size: 0.95rem;">📅 Próximos Compromissos & Prazos</h3>
+            <button class="btn-secondary btn-sm" onclick="switchView('agenda')">Ver Agenda Completa</button>
+          </div>
+          <div id="dashboard-pauta-list" class="text-sm text-muted">Nenhum prazo pendente.</div>
+        </div>
+      </section>
+
+      <!-- 2. PROCESSOS -->
+      <section id="view-processos" class="view-section hidden">
+        <div class="flex items-center justify-between mb-2">
+          <h2 style="font-size: 1.1rem;">Gestão de Processos</h2>
+          <button class="btn-primary btn-sm" onclick="openModal('modal-processo')">+ Novo Processo</button>
+        </div>
+        <div class="mb-2">
+          <input type="text" id="busca-processo" placeholder="Buscar por nº CNJ, cliente, área ou parte contrária..." oninput="renderProcessos()" />
+        </div>
+        <div id="lista-processos" class="flex" style="flex-direction: column; gap: 10px;"></div>
+      </section>
+
+      <!-- 3. CLIENTES (CRM JURÍDICO) -->
+      <section id="view-clientes" class="view-section hidden">
+        <div class="flex items-center justify-between mb-2">
+          <h2 style="font-size: 1.1rem;">CRM & Clientes</h2>
+          <button class="btn-primary btn-sm" onclick="openModal('modal-cliente')">+ Novo Cliente</button>
+        </div>
+        <div class="mb-2">
+          <input type="text" id="busca-cliente" placeholder="Buscar cliente por nome, CPF/CNPJ ou telefone..." oninput="renderClientes()" />
+        </div>
+        <div id="lista-clientes" class="flex" style="flex-direction: column; gap: 10px;"></div>
+      </section>
+
+      <!-- 4. AGENDA DE PRAZOS & AUDIÊNCIAS -->
+      <section id="view-agenda" class="view-section hidden">
+        <div class="flex items-center justify-between mb-2">
+          <h2 style="font-size: 1.1rem;">Prazos, Tarefas & Audiências</h2>
+          <button class="btn-primary btn-sm" onclick="openModal('modal-prazo')">+ Novo Lançamento</button>
+        </div>
+        <div class="flex gap-1 mb-2 flex-wrap">
+          <button class="btn-secondary btn-sm" onclick="filtrarAgenda('todos')">Todos</button>
+          <button class="btn-secondary btn-sm" onclick="filtrarAgenda('Pendente')">Pendentes</button>
+          <button class="btn-secondary btn-sm" onclick="filtrarAgenda('Concluído')">Concluídos</button>
+        </div>
+        <div id="lista-agenda" class="flex" style="flex-direction: column; gap: 10px;"></div>
+      </section>
+
+      <!-- 5. FINANCEIRO JURÍDICO & DOCUMENTOS (FASE 2 INTEGRADA) -->
+      <section id="view-financeiro" class="view-section hidden">
+        <div class="flex items-center justify-between mb-2">
+          <h2 style="font-size: 1.1rem;">Financeiro & Documentos</h2>
+          <div class="flex gap-1">
+            <button class="btn-primary btn-sm" onclick="openModal('modal-financeiro')">+ Lançamento</button>
+            <button class="btn-secondary btn-sm" onclick="openModal('modal-documento')">📄 Gerar Doc</button>
+          </div>
+        </div>
+
+        <!-- Calculadora Rápida de Alvará / Repasse -->
+        <div class="card mb-2">
+          <h3 style="font-size: 0.92rem;" class="mb-2">🧮 Simulador Rápido de Alvará & Repasse ao Cliente</h3>
+          <div class="grid-3">
+            <div>
+              <label>Valor Levantado (R$)</label>
+              <input type="number" id="alv-total" placeholder="10000" oninput="calcularAlvara()" />
+            </div>
+            <div>
+              <label>Honorários Êxito (%)</label>
+              <input type="number" id="alv-perc" value="30" oninput="calcularAlvara()" />
+            </div>
+            <div>
+              <label>Reembolso de Custas (R$)</label>
+              <input type="number" id="alv-custas" value="0" oninput="calcularAlvara()" />
+            </div>
+          </div>
+          <div class="mt-2 p-2" style="background: var(--surface-2); border-radius: 8px; padding: 10px;">
+            <span class="text-sm">Escritório: <strong id="alv-escritorio">R$ 0,00</strong> | </span>
+            <span class="text-sm" style="color: var(--success);">Líquido Cliente: <strong id="alv-cliente">R$ 0,00</strong></span>
+          </div>
+        </div>
+
+        <div id="lista-financeiro" class="flex" style="flex-direction: column; gap: 10px;"></div>
+      </section>
+
+    </main>
+
+    <!-- BARRA DE NAVEGAÇÃO -->
+    <nav class="bottom-nav">
+      <button class="nav-item active" data-view="dashboard" onclick="switchView('dashboard')">
+        <span class="nav-icon">📊</span><span>Início</span>
+      </button>
+      <button class="nav-item" data-view="processos" onclick="switchView('processos')">
+        <span class="nav-icon">📁</span><span>Processos</span>
+      </button>
+      <button class="nav-item" data-view="clientes" onclick="switchView('clientes')">
+        <span class="nav-icon">👥</span><span>Clientes</span>
+      </button>
+      <button class="nav-item" data-view="agenda" onclick="switchView('agenda')">
+        <span class="nav-icon">⏰</span><span>Prazos</span>
+      </button>
+      <button class="nav-item" data-view="financeiro" onclick="switchView('financeiro')">
+        <span class="nav-icon">💰</span><span>Financ/Docs</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- MODAL: NOVO CLIENTE -->
+  <div id="modal-cliente" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="flex justify-between items-center mb-2">
+        <h3>Cadastro de Cliente (CRM)</h3>
+        <button class="btn-secondary btn-sm" onclick="closeModal('modal-cliente')">✕</button>
+      </div>
+      <form id="form-cliente">
+        <div class="grid-2">
+          <div>
+            <label>Tipo de Pessoa</label>
+            <select id="cli-tipo">
+              <option value="PF">Pessoa Física (PF)</option>
+              <option value="PJ">Pessoa Jurídica (PJ)</option>
+            </select>
+          </div>
+          <div>
+            <label>Nome Completo / Razão Social *</label>
+            <input type="text" id="cli-nome" required />
+          </div>
+        </div>
+        <div class="grid-2 mt-1">
+          <div>
+            <label>CPF / CNPJ *</label>
+            <input type="text" id="cli-doc" placeholder="000.000.000-00" required />
+          </div>
+          <div>
+            <label>RG / Inscrição</label>
+            <input type="text" id="cli-rg" />
+          </div>
+        </div>
+        <div class="grid-2 mt-1">
+          <div>
+            <label>Estado Civil</label>
+            <input type="text" id="cli-estado-civil" placeholder="Ex: casado(a), solteiro(a)" />
+          </div>
+          <div>
+            <label>Profissão</label>
+            <input type="text" id="cli-profissao" placeholder="Ex: comerciante" />
+          </div>
+        </div>
+        <div class="grid-2 mt-1">
+          <div>
+            <label>WhatsApp / Telefone *</label>
+            <input type="text" id="cli-tel" placeholder="(22) 99999-9999" required />
+          </div>
+          <div>
+            <label>E-mail</label>
+            <input type="email" id="cli-email" />
+          </div>
+        </div>
+        <div class="grid-3 mt-1">
+          <div>
+            <label>CEP (Busca automática)</label>
+            <input type="text" id="cli-cep" placeholder="28300-000" onblur="buscarCepCliente()" />
+          </div>
+          <div style="grid-column: span 2;">
+            <label>Endereço Completo (Rua, Nº, Bairro, Cidade/UF)</label>
+            <input type="text" id="cli-endereco" />
+          </div>
+        </div>
+        <div class="mt-1">
+          <label>Link Pasta/Documentos (Cloudinary / Drive)</label>
+          <input type="url" id="cli-doc-url" placeholder="https://..." />
+        </div>
+        <div class="mt-1">
+          <label>Observações / Relato Inicial</label>
+          <textarea id="cli-obs" rows="2"></textarea>
+        </div>
+        <div class="flex justify-between mt-3">
+          <button type="button" class="btn-secondary" onclick="closeModal('modal-cliente')">Cancelar</button>
+          <button type="submit" class="btn-primary">Salvar Cliente</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: NOVO PROCESSO -->
+  <div id="modal-processo" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="flex justify-between items-center mb-2">
+        <h3>Cadastro de Processo</h3>
+        <button class="btn-secondary btn-sm" onclick="closeModal('modal-processo')">✕</button>
+      </div>
+      <form id="form-processo">
+        <div class="grid-2">
+          <div>
+            <label>Número CNJ *</label>
+            <input type="text" id="proc-cnj" placeholder="0000000-00.0000.0.00.0000" required />
+          </div>
+          <div>
+            <label>Cliente Vinculado *</label>
+            <select id="proc-cliente" required></select>
+          </div>
+        </div>
+        <div class="grid-3 mt-1">
+          <div>
+            <label>Área</label>
+            <select id="proc-area">
+              <option>Cível</option>
+              <option>Trabalhista</option>
+              <option>Previdenciário</option>
+              <option>Família</option>
+              <option>Criminal</option>
+              <option>Consumidor</option>
+            </select>
+          </div>
+          <div>
+            <label>Polo do Cliente</label>
+            <select id="proc-polo">
+              <option value="Autor">Autor / Requerente</option>
+              <option value="Réu">Réu / Requerido</option>
+            </select>
+          </div>
+          <div>
+            <label>Status</label>
+            <select id="proc-status">
+              <option>Em andamento</option>
+              <option>Aguardando Julgamento</option>
+              <option>Recurso</option>
+              <option>Cumprimento de Sentença</option>
+              <option>Arquivado</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid-2 mt-1">
+          <div>
+            <label>Tribunal / Comarca / Vara</label>
+            <input type="text" id="proc-vara" placeholder="Ex: 1ª Vara Cível de Itaperuna/RJ" />
+          </div>
+          <div>
+            <label>Valor da Causa (R$)</label>
+            <input type="number" step="0.01" id="proc-valor" placeholder="0.00" />
+          </div>
+        </div>
+        <div class="grid-2 mt-1">
+          <div>
+            <label>Parte Contrária</label>
+            <input type="text" id="proc-contraria" />
+          </div>
+          <div>
+            <label>Link Direto no Tribunal (PJe / e-SAJ)</label>
+            <input type="url" id="proc-link" placeholder="https://..." />
+          </div>
+        </div>
+        <div class="flex justify-between mt-3">
+          <button type="button" class="btn-secondary" onclick="closeModal('modal-processo')">Cancelar</button>
+          <button type="submit" class="btn-primary">Salvar Processo</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ANDAMENTOS DO PROCESSO -->
+  <div id="modal-andamento" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="flex justify-between items-center mb-2">
+        <h3 id="andamento-titulo">Andamentos do Processo</h3>
+        <button class="btn-secondary btn-sm" onclick="closeModal('modal-andamento')">✕</button>
+      </div>
+      <form id="form-andamento" class="mb-3">
+        <input type="hidden" id="andamento-proc-id" />
+        <div class="mb-2">
+          <label>Descrição em Linguagem Simples (para o cliente) *</label>
+          <textarea id="andamento-cliente-txt" rows="2" placeholder="Ex: Processo concluso para sentença do juiz." required></textarea>
+        </div>
+        <div class="mb-2">
+          <label>Nota Técnica Interna (apenas equipe)</label>
+          <input type="text" id="andamento-interno-txt" placeholder="Ex: Aguardar publicação no DJe para contrarrazões." />
+        </div>
+        <button type="submit" class="btn-primary btn-sm">+ Registrar Andamento</button>
+      </form>
+      <div id="lista-andamentos-modal"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: NOVO PRAZO / AUDIÊNCIA -->
+  <div id="modal-prazo" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="flex justify-between items-center mb-2">
+        <h3>Novo Prazo, Tarefa ou Audiência</h3>
+        <button class="btn-secondary btn-sm" onclick="closeModal('modal-prazo')">✕</button>
+      </div>
+      <form id="form-prazo">
+        <div class="grid-2">
+          <div>
+            <label>Tipo</label>
+            <select id="prz-tipo">
+              <option value="Prazo Fatal">🚨 Prazo Fatal</option>
+              <option value="Prazo Interno">📌 Prazo Interno</option>
+              <option value="Audiência">⚖️ Audiência</option>
+              <option value="Tarefa">✅ Tarefa</option>
+            </select>
+          </div>
+          <div>
+            <label>Processo Relacionado</label>
+            <select id="prz-processo"></select>
+          </div>
+        </div>
+        <div class="mt-1">
+          <label>Título / Descrição *</label>
+          <input type="text" id="prz-titulo" placeholder="Ex: Protocolar Contestação / Audiência de Conciliação" required />
+        </div>
+        <div class="grid-3 mt-1">
+          <div>
+            <label>Data *</label>
+            <input type="date" id="prz-data" required />
+          </div>
+          <div>
+            <label>Hora</label>
+            <input type="time" id="prz-hora" />
+          </div>
+          <div>
+            <label>Modalidade</label>
+            <select id="prz-modalidade">
+              <option value="Presencial">Presencial</option>
+              <option value="Virtual">Virtual (Link)</option>
+              <option value="Interno">Interno / Protocolo</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid-2 mt-1">
+          <div>
+            <label>Local do Fórum ou Link da Sala Virtual</label>
+            <input type="text" id="prz-local" placeholder="Sala 02 ou https://zoom.us/..." />
+          </div>
+          <div>
+            <label>Responsável</label>
+            <input type="text" id="prz-responsavel" placeholder="Nome do advogado/estagiário" />
+          </div>
+        </div>
+        <div class="flex justify-between mt-3">
+          <button type="button" class="btn-secondary" onclick="closeModal('modal-prazo')">Cancelar</button>
+          <button type="submit" class="btn-primary">Salvar na Agenda</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: LANÇAMENTO FINANCEIRO -->
+  <div id="modal-financeiro" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="flex justify-between items-center mb-2">
+        <h3>Lançamento Financeiro Jurídico</h3>
+        <button class="btn-secondary btn-sm" onclick="closeModal('modal-financeiro')">✕</button>
+      </div>
+      <form id="form-financeiro">
+        <div class="grid-2">
+          <div>
+            <label>Categoria</label>
+            <select id="fin-categoria">
+              <option value="Honorários Contratuais">Honorários Contratuais</option>
+              <option value="Honorários Êxito">Honorários de Êxito</option>
+              <option value="Sucumbência">Sucumbência</option>
+              <option value="Custas Processuais">Reembolso / Custas</option>
+              <option value="Despesa Escritório">Despesa do Escritório</option>
+            </select>
+          </div>
+          <div>
+            <label>Cliente</label>
+            <select id="fin-cliente"></select>
+          </div>
+        </div>
+        <div class="grid-3 mt-1">
+          <div>
+            <label>Valor (R$) *</label>
+            <input type="number" step="0.01" id="fin-valor" required />
+          </div>
+          <div>
+            <label>Vencimento *</label>
+            <input type="date" id="fin-vencimento" required />
+          </div>
+          <div>
+            <label>Status</label>
+            <select id="fin-status">
+              <option value="Em aberto">Em aberto</option>
+              <option value="Pago">Pago</option>
+            </select>
+          </div>
+        </div>
+        <div class="mt-1">
+          <label>Descrição *</label>
+          <input type="text" id="fin-desc" placeholder="Ex: Parcela 1/3 Honorários Ação Cível" required />
+        </div>
+        <div class="flex justify-between mt-3">
+          <button type="button" class="btn-secondary" onclick="closeModal('modal-financeiro')">Cancelar</button>
+          <button type="submit" class="btn-primary">Salvar Lançamento</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: GERADOR DE DOCUMENTOS -->
+  <div id="modal-documento" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="flex justify-between items-center mb-2">
+        <h3>Gerador Automático de Documentos</h3>
+        <button class="btn-secondary btn-sm" onclick="closeModal('modal-documento')">✕</button>
+      </div>
+      <div class="grid-2 mb-2">
+        <div>
+          <label>Selecione o Cliente</label>
+          <select id="doc-cliente" onchange="preencherPreviewDocumento()"></select>
+        </div>
+        <div>
+          <label>Modelo de Peça</label>
+          <select id="doc-modelo" onchange="preencherPreviewDocumento()">
+            <option value="procuracao">Procuração Ad Judicia</option>
+            <option value="hipossuficiencia">Declaração de Hipossuficiência</option>
+          </select>
+        </div>
+      </div>
+      <textarea id="doc-preview" rows="10" style="line-height: 1.5;"></textarea>
+      <div class="flex justify-between mt-2">
+        <button type="button" class="btn-secondary" onclick="copiarTextoDocumento()">📋 Copiar Texto</button>
+        <button type="button" class="btn-primary" onclick="imprimirDocumento()">🖨️ Imprimir / Salvar PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: LOGS DE AUDITORIA -->
+  <div id="modal-logs" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="flex justify-between items-center mb-2">
+        <h3>📋 Logs de Auditoria do Escritório</h3>
+        <button class="btn-secondary btn-sm" onclick="closeModal('modal-logs')">✕</button>
+      </div>
+      <div id="lista-logs" class="text-xs"></div>
+    </div>
+  </div>
+
+  <!-- FIREBASE SDK MODULAR (CDN) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getFirestore, collection, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc,
+      onSnapshot, query, orderBy, limit, serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    // CONFIGURAÇÃO DO SEU PROJETO FIREBASE (maafjuridico)
+    const firebaseConfig = {
+      apiKey: "AIzaSyBUrb278H74yw874VRNT_ToqVBllmzeh34",
+      authDomain: "maafjuridico.firebaseapp.com",
+      projectId: "maafjuridico",
+      storageBucket: "maafjuridico.firebasestorage.app",
+      messagingSenderId: "684704797839",
+      appId: "1:684704797839:web:204d450b1a1db68ec4ccfa"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    // ESTADO GLOBAL DA APLICAÇÃO
+    const state = {
+      user: null,
+      perfil: { nome: '', perfil: 'socio', email: '' },
+      clientes: [],
+      processos: [],
+      prazos: [],
+      financeiro: [],
+      filtroAgenda: 'todos'
+    };
+
+    // HELPERS UI
+    window.showToast = (msg) => {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 3200);
+    };
+
+    window.toggleTheme = () => {
+      document.body.classList.toggle('dark');
+      localStorage.setItem('maaf_jur_theme', document.body.classList.contains('dark') ? 'dark' : 'light');
+    };
+    if (localStorage.getItem('maaf_jur_theme') === 'dark') document.body.classList.add('dark');
+
+    window.switchView = (viewName) => {
+      document.querySelectorAll('.view-section').forEach(s => s.classList.add('hidden'));
+      document.getElementById(`view-${viewName}`).classList.remove('hidden');
+      document.querySelectorAll('.nav-item').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.view === viewName);
+      });
+    };
+
+    window.openModal = (id) => {
+      popularSelects();
+      document.getElementById(id).classList.remove('hidden');
+      if (id === 'modal-documento') preencherPreviewDocumento();
+    };
+    window.closeModal = (id) => document.getElementById(id).classList.add('hidden');
+
+    function formatBRL(v) {
+      return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    }
+
+    function formatDateBR(iso) {
+      if (!iso) return '-';
+      const [y, m, d] = iso.split('-');
+      return `${d}/${m}/${y}`;
+    }
+
+    async function registrarLog(acao, entidade, detalhes) {
+      try {
+        await addDoc(collection(db, 'logs_auditoria'), {
+          usuarioNome: state.perfil.nome || state.user?.email || 'Sistema',
+          acao,
+          entidade,
+          detalhes,
+          criadoEm: serverTimestamp()
+        });
+      } catch (e) { console.warn('Erro log:', e); }
+    }
+
+    // AUTENTICAÇÃO
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = document.getElementById('login-email').value.trim();
+      const pass = document.getElementById('login-password').value;
+      const errEl = document.getElementById('login-error');
+      errEl.textContent = '';
+      try {
+        await signInWithEmailAndPassword(auth, email, pass);
+      } catch (err) {
+        errEl.textContent = 'Falha no login: verifique e-mail e senha cadastrados no Firebase.';
+      }
+    });
+
+    window.logoutUser = () => signOut(auth);
+
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        state.user = null;
+        document.getElementById('login-screen').classList.remove('hidden');
+        document.getElementById('app-shell').classList.add('hidden');
+        return;
+      }
+
+      state.user = user;
+      const userRef = doc(db, 'usuarios', user.uid);
+      const snap = await getDoc(userRef);
+
+      if (!snap.exists()) {
+        const novoPerfil = {
+          nome: user.email.split('@')[0],
+          email: user.email,
+          perfil: 'socio',
+          ativo: true
+        };
+        await setDoc(userRef, novoPerfil);
+        state.perfil = novoPerfil;
+      } else {
+        state.perfil = snap.data();
+      }
+
+      document.getElementById('user-info-bar').textContent = `${state.perfil.nome} (${state.perfil.perfil.toUpperCase()})`;
+      if (state.perfil.perfil === 'estagiario') {
+        document.getElementById('btn-logs').classList.add('hidden');
+      }
+
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('app-shell').classList.remove('hidden');
+      iniciarListenersFirestore();
+    });
+
+    // LISTENERS EM TEMPO REAL (FIRESTORE)
+    function iniciarListenersFirestore() {
+      onSnapshot(query(collection(db, 'clientes'), orderBy('nomeRazao')), (snap) => {
+        state.clientes = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        renderClientes();
+        atualizarDashboard();
+      });
+
+      onSnapshot(query(collection(db, 'processos'), orderBy('numeroCnj')), (snap) => {
+        state.processos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        renderProcessos();
+        atualizarDashboard();
+      });
+
+      onSnapshot(query(collection(db, 'prazos_audiencias'), orderBy('dataVencimento')), (snap) => {
+        state.prazos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        renderAgenda();
+        atualizarDashboard();
+      });
+
+      onSnapshot(query(collection(db, 'financeiro_lancamentos'), orderBy('vencimento')), (snap) => {
+        state.financeiro = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        renderFinanceiro();
+        atualizarDashboard();
+      });
+    }
+
+    function popularSelects() {
+      const optsClientes = '<option value="">Selecione...</option>' + state.clientes.map(c => `<option value="${c.id}">${c.nomeRazao}</option>`).join('');
+      document.getElementById('proc-cliente').innerHTML = optsClientes;
+      document.getElementById('fin-cliente').innerHTML = optsClientes;
+      document.getElementById('doc-cliente').innerHTML = optsClientes;
+
+      const optsProcessos = '<option value="">Sem vínculo específico</option>' + state.processos.map(p => `<option value="${p.id}">${p.numeroCnj} - ${p.clienteNome}</option>`).join('');
+      document.getElementById('prz-processo').innerHTML = optsProcessos;
+    }
+
+    // DASHBOARD
+    function atualizarDashboard() {
+      const hoje = new Date();
+      hoje.setHours(0, 0, 0, 0);
+      const amanha = new Date(hoje); amanha.setDate(hoje.getDate() + 1);
+      const seteDias = new Date(hoje); seteDias.setDate(hoje.getDate() + 7);
+
+      let cHoje = 0, cAmanha = 0, cSemana = 0;
+      const pendentes = state.prazos.filter(p => p.status !== 'Concluído');
+
+      pendentes.forEach(p => {
+        if (!p.dataVencimento) return;
+        const [y, m, d] = p.dataVencimento.split('-').map(Number);
+        const dt = new Date(y, m - 1, d);
+        if (dt.getTime() === hoje.getTime()) cHoje++;
+        if (dt.getTime() === amanha.getTime()) cAmanha++;
+        if (dt >= hoje && dt <= seteDias) cSemana++;
+      });
+
+      document.getElementById('stat-hoje').textContent = cHoje;
+      document.getElementById('stat-amanha').textContent = cAmanha;
+      document.getElementById('stat-semana').textContent = cSemana;
+      document.getElementById('stat-processos').textContent = state.processos.filter(p => p.status !== 'Arquivado').length;
+      document.getElementById('stat-clientes').textContent = state.clientes.length;
+
+      const emAberto = state.financeiro
+        .filter(f => f.status === 'Em aberto' && f.categoria !== 'Despesa Escritório')
+        .reduce((acc, f) => acc + Number(f.valor || 0), 0);
+      document.getElementById('stat-financeiro').textContent = formatBRL(emAberto);
+
+      const pautaEl = document.getElementById('dashboard-pauta-list');
+      if (!pendentes.length) {
+        pautaEl.innerHTML = '<p class="text-sm text-muted">Nenhum prazo ou audiência pendente no momento.</p>';
+        return;
+      }
+
+      pautaEl.innerHTML = pendentes.slice(0, 5).map(p => `
+        <div class="flex justify-between items-center" style="padding: 8px 0; border-bottom: 1px solid var(--border);">
+          <div>
+            <span class="badge ${p.tipo === 'Prazo Fatal' ? 'badge-danger' : 'badge-info'}">${p.tipo}</span>
+            <strong class="text-sm"> ${p.titulo}</strong>
+            <div class="text-xs text-muted">${formatDateBR(p.dataVencimento)} ${p.hora ? 'às ' + p.hora : ''} • ${p.numeroCnj || 'Geral'}</div>
+          </div>
+          <button class="btn-secondary btn-sm" onclick="concluirPrazo('${p.id}')">✓ Concluir</button>
+        </div>
+      `).join('');
+    }
+
+    // CLIENTES (CRM)
+    window.buscarCepCliente = async () => {
+      const cep = document.getElementById('cli-cep').value.replace(/\D/g, '');
+      if (cep.length !== 8) return;
+      try {
+        const res = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
+        const data = await res.json();
+        if (!data.erro) {
+          document.getElementById('cli-endereco').value = `${data.logradouro}, nº , ${data.bairro}, ${data.localidade}/${data.uf}`;
+          showToast('Endereço preenchido pelo CEP!');
+        }
+      } catch (e) {}
+    };
+
+    document.getElementById('form-cliente').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {
+        tipoPessoa: document.getElementById('cli-tipo').value,
+        nomeRazao: document.getElementById('cli-nome').value.trim(),
+        cpfCnpj: document.getElementById('cli-doc').value.trim(),
+        rg: document.getElementById('cli-rg').value.trim(),
+        estadoCivil: document.getElementById('cli-estado-civil').value.trim(),
+        profissao: document.getElementById('cli-profissao').value.trim(),
+        telefone: document.getElementById('cli-tel').value.trim(),
+        email: document.getElementById('cli-email').value.trim(),
+        cep: document.getElementById('cli-cep').value.trim(),
+        endereco: document.getElementById('cli-endereco').value.trim(),
+        docUrl: document.getElementById('cli-doc-url').value.trim(),
+        observacoes: document.getElementById('cli-obs').value.trim(),
+        criadoEm: serverTimestamp()
+      };
+      await addDoc(collection(db, 'clientes'), payload);
+      await registrarLog('Cadastro', 'Cliente', payload.nomeRazao);
+      e.target.reset();
+      closeModal('modal-cliente');
+      showToast('Cliente salvo com sucesso!');
+    });
+
+    window.copiarQualificacao = (id) => {
+      const c = state.clientes.find(x => x.id === id);
+      if (!c) return;
+      const texto = c.tipoPessoa === 'PF'
+        ? `${c.nomeRazao.toUpperCase()}, brasileiro(a), ${c.estadoCivil || '[estado civil]'}, ${c.profissao || '[profissão]'}, portador(a) do RG nº ${c.rg || '[RG]'}, inscrito(a) no CPF sob o nº ${c.cpfCnpj}, residente e domiciliado(a) na ${c.endereco || '[endereço]'}, CEP ${c.cep || '[CEP]'}, telefone ${c.telefone}.`
+        : `${c.nomeRazao.toUpperCase()}, pessoa jurídica de direito privado, inscrita no CNPJ sob o nº ${c.cpfCnpj}, com sede na ${c.endereco || '[endereço]'}, CEP ${c.cep || '[CEP]'}.`;
+      navigator.clipboard.writeText(texto);
+      showToast('Qualificação copiada para petição!');
+    };
+
+    window.renderClientes = () => {
+      const termo = document.getElementById('busca-cliente').value.toLowerCase();
+      const filtrados = state.clientes.filter(c =>
+        c.nomeRazao?.toLowerCase().includes(termo) ||
+        c.cpfCnpj?.toLowerCase().includes(termo) ||
+        c.telefone?.toLowerCase().includes(termo)
+      );
+
+      document.getElementById('lista-clientes').innerHTML = filtrados.map(c => {
+        const zap = (c.telefone || '').replace(/\D/g, '');
+        return `
+          <div class="card">
+            <div class="flex justify-between items-center">
+              <div>
+                <span class="badge badge-info">${c.tipoPessoa}</span>
+                <strong> ${c.nomeRazao}</strong>
+              </div>
+              <span class="text-xs text-muted">${c.cpfCnpj}</span>
+            </div>
+            <div class="text-xs text-muted mt-1">📞 ${c.telefone} ${c.endereco ? '• 📍 ' + c.endereco : ''}</div>
+            <div class="flex gap-1 mt-2 flex-wrap">
+              <button class="btn-secondary btn-sm" onclick="copiarQualificacao('${c.id}')">📋 Copiar Qualificação</button>
+              ${zap ? `<a href="https://wa.me/55${zap}" target="_blank" style="text-decoration:none;"><button type="button" class="btn-whatsapp btn-sm">WhatsApp</button></a>` : ''}
+              ${c.docUrl ? `<a href="${c.docUrl}" target="_blank" style="text-decoration:none;"><button type="button" class="btn-secondary btn-sm">📂 Anexos</button></a>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('') || '<p class="text-sm text-muted">Nenhum cliente encontrado.</p>';
+    };
+
+    // PROCESSOS
+    document.getElementById('form-processo').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const cliId = document.getElementById('proc-cliente').value;
+      const cli = state.clientes.find(c => c.id === cliId);
+      const payload = {
+        numeroCnj: document.getElementById('proc-cnj').value.trim(),
+        clienteId: cliId,
+        clienteNome: cli ? cli.nomeRazao : 'Cliente',
+        area: document.getElementById('proc-area').value,
+        polo: document.getElementById('proc-polo').value,
+        status: document.getElementById('proc-status').value,
+        vara: document.getElementById('proc-vara').value.trim(),
+        valorCausa: Number(document.getElementById('proc-valor').value || 0),
+        parteContraria: document.getElementById('proc-contraria').value.trim(),
+        linkTribunal: document.getElementById('proc-link').value.trim(),
+        andamentos: [],
+        criadoEm: serverTimestamp()
+      };
+      await addDoc(collection(db, 'processos'), payload);
+      await registrarLog('Cadastro', 'Processo', payload.numeroCnj);
+      e.target.reset();
+      closeModal('modal-processo');
+      showToast('Processo cadastrado!');
+    });
+
+    window.abrirAndamentos = (procId) => {
+      const p = state.processos.find(x => x.id === procId);
+      if (!p) return;
+      document.getElementById('andamento-proc-id').value = p.id;
+      document.getElementById('andamento-titulo').textContent = `Andamentos • ${p.numeroCnj}`;
+      const list = (p.andamentos || []).slice().reverse();
+      document.getElementById('lista-andamentos-modal').innerHTML = list.map(a => `
+        <div class="timeline-item">
+          <div class="text-xs text-muted">${a.data} • por ${a.autor}</div>
+          <div class="text-sm font-bold">${a.descricaoCliente}</div>
+          ${a.notaInterna ? `<div class="text-xs text-muted">🔒 Interno: ${a.notaInterna}</div>` : ''}
+        </div>
+      `).join('') || '<p class="text-xs text-muted">Nenhum andamento registrado ainda.</p>';
+      openModal('modal-andamento');
+    };
+
+    document.getElementById('form-andamento').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const procId = document.getElementById('andamento-proc-id').value;
+      const p = state.processos.find(x => x.id === procId);
+      if (!p) return;
+      const novo = {
+        data: new Date().toLocaleDateString('pt-BR'),
+        descricaoCliente: document.getElementById('andamento-cliente-txt').value.trim(),
+        notaInterna: document.getElementById('andamento-interno-txt').value.trim(),
+        autor: state.perfil.nome
+      };
+      const atualizados = [...(p.andamentos || []), novo];
+      await updateDoc(doc(db, 'processos', procId), { andamentos: atualizados });
+      await registrarLog('Andamento', 'Processo', `${p.numeroCnj}: ${novo.descricaoCliente}`);
+      e.target.reset();
+      closeModal('modal-andamento');
+      showToast('Andamento registrado!');
+    });
+
+    window.renderProcessos = () => {
+      const termo = document.getElementById('busca-processo').value.toLowerCase();
+      const filtrados = state.processos.filter(p =>
+        p.numeroCnj?.toLowerCase().includes(termo) ||
+        p.clienteNome?.toLowerCase().includes(termo) ||
+        p.area?.toLowerCase().includes(termo) ||
+        p.parteContraria?.toLowerCase().includes(termo)
+      );
+
+      document.getElementById('lista-processos').innerHTML = filtrados.map(p => `
+        <div class="card">
+          <div class="flex justify-between items-center flex-wrap gap-1">
+            <div>
+              <span class="badge badge-info">${p.area}</span>
+              <span class="badge badge-success">${p.status}</span>
+              <strong class="text-sm"> ${p.numeroCnj}</strong>
+            </div>
+            <span class="text-xs font-bold">${formatBRL(p.valorCausa)}</span>
+          </div>
+          <div class="text-sm mt-1"><strong>Cliente (${p.polo}):</strong> ${p.clienteNome} ${p.parteContraria ? ' vs ' + p.parteContraria : ''}</div>
+          <div class="text-xs text-muted mt-1">${p.vara || 'Vara não informada'}</div>
+          <div class="flex gap-1 mt-2 flex-wrap">
+            <button class="btn-primary btn-sm" onclick="abrirAndamentos('${p.id}')">🕒 Andamentos (${(p.andamentos || []).length})</button>
+            ${p.linkTribunal ? `<a href="${p.linkTribunal}" target="_blank" style="text-decoration:none;"><button type="button" class="btn-secondary btn-sm">🌐 Abrir Tribunal</button></a>` : ''}
+          </div>
+        </div>
+      `).join('') || '<p class="text-sm text-muted">Nenhum processo encontrado.</p>';
+    };
+
+    // AGENDA DE PRAZOS E AUDIÊNCIAS
+    document.getElementById('form-prazo').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const procId = document.getElementById('prz-processo').value;
+      const proc = state.processos.find(p => p.id === procId);
+      const payload = {
+        tipo: document.getElementById('prz-tipo').value,
+        processoId: procId,
+        numeroCnj: proc ? proc.numeroCnj : '',
+        clienteId: proc ? proc.clienteId : '',
+        clienteNome: proc ? proc.clienteNome : '',
+        titulo: document.getElementById('prz-titulo').value.trim(),
+        dataVencimento: document.getElementById('prz-data').value,
+        hora: document.getElementById('prz-hora').value,
+        modalidade: document.getElementById('prz-modalidade').value,
+        localOuLink: document.getElementById('prz-local').value.trim(),
+        responsavel: document.getElementById('prz-responsavel').value.trim() || state.perfil.nome,
+        status: 'Pendente',
+        criadoEm: serverTimestamp()
+      };
+      await addDoc(collection(db, 'prazos_audiencias'), payload);
+      await registrarLog('Agendamento', payload.tipo, `${payload.titulo} (${formatDateBR(payload.dataVencimento)})`);
+      e.target.reset();
+      closeModal('modal-prazo');
+      showToast('Lançado na agenda!');
+    });
+
+    window.concluirPrazo = async (id) => {
+      await updateDoc(doc(db, 'prazos_audiencias', id), { status: 'Concluído' });
+      await registrarLog('Conclusão', 'Prazo/Agenda', id);
+      showToast('Marcado como concluído!');
+    };
+
+    window.filtrarAgenda = (status) => {
+      state.filtroAgenda = status;
+      renderAgenda();
+    };
+
+    window.enviarAvisoWhatsApp = (prazoId) => {
+      const p = state.prazos.find(x => x.id === prazoId);
+      if (!p) return;
+      const cli = state.clientes.find(c => c.id === p.clienteId);
+      const zap = (cli?.telefone || '').replace(/\D/g, '');
+      const msg = encodeURIComponent(
+        `Olá, ${p.clienteNome || 'cliente'}! Passando para lembrar do seu compromisso jurídico:\n` +
+        `📌 *${p.titulo}*\n` +
+        `📅 Data: *${formatDateBR(p.dataVencimento)}* ${p.hora ? 'às *' + p.hora + '*' : ''}\n` +
+        `📍 Modalidade/Local: ${p.modalidade} ${p.localOuLink ? '(' + p.localOuLink + ')' : ''}\n` +
+        `Qualquer dúvida, nossa equipe está à disposição!`
+      );
+      window.open(`https://wa.me/${zap ? '55' + zap : ''}?text=${msg}`, '_blank');
+    };
+
+    window.renderAgenda = () => {
+      const list = state.prazos.filter(p => state.filtroAgenda === 'todos' || p.status === state.filtroAgenda);
+      document.getElementById('lista-agenda').innerHTML = list.map(p => `
+        <div class="card">
+          <div class="flex justify-between items-center flex-wrap gap-1">
+            <div>
+              <span class="badge ${p.tipo === 'Prazo Fatal' ? 'badge-danger' : 'badge-warning'}">${p.tipo}</span>
+              <span class="badge ${p.status === 'Concluído' ? 'badge-success' : 'badge-info'}">${p.status}</span>
+              <strong> ${p.titulo}</strong>
+            </div>
+            <span class="text-xs font-bold">${formatDateBR(p.dataVencimento)} ${p.hora || ''}</span>
+          </div>
+          <div class="text-xs text-muted mt-1">
+            Processo: ${p.numeroCnj || 'Geral'} • Resp.: ${p.responsavel} ${p.localOuLink ? '• Local/Link: ' + p.localOuLink : ''}
+          </div>
+          <div class="flex gap-1 mt-2 flex-wrap">
+            ${p.status !== 'Concluído' ? `<button class="btn-primary btn-sm" onclick="concluirPrazo('${p.id}')">✓ Concluir</button>` : ''}
+            <button class="btn-whatsapp btn-sm" onclick="enviarAvisoWhatsApp('${p.id}')">📲 Avisar Cliente</button>
+          </div>
+        </div>
+      `).join('') || '<p class="text-sm text-muted">Nenhum item nesta visualização.</p>';
+    };
+
+    // FINANCEIRO & ALVARÁS
+    window.calcularAlvara = () => {
+      const total = Number(document.getElementById('alv-total').value || 0);
+      const perc = Number(document.getElementById('alv-perc').value || 0);
+      const custas = Number(document.getElementById('alv-custas').value || 0);
+      const hon = total * (perc / 100);
+      const escritorio = hon + custas;
+      const cliente = Math.max(0, total - escritorio);
+      document.getElementById('alv-escritorio').textContent = formatBRL(escritorio);
+      document.getElementById('alv-cliente').textContent = formatBRL(cliente);
+    };
+
+    document.getElementById('form-financeiro').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const cliId = document.getElementById('fin-cliente').value;
+      const cli = state.clientes.find(c => c.id === cliId);
+      const payload = {
+        categoria: document.getElementById('fin-categoria').value,
+        clienteId: cliId,
+        clienteNome: cli ? cli.nomeRazao : 'Escritório',
+        valor: Number(document.getElementById('fin-valor').value || 0),
+        vencimento: document.getElementById('fin-vencimento').value,
+        status: document.getElementById('fin-status').value,
+        descricao: document.getElementById('fin-desc').value.trim(),
+        criadoEm: serverTimestamp()
+      };
+      await addDoc(collection(db, 'financeiro_lancamentos'), payload);
+      await registrarLog('Financeiro', payload.categoria, `${payload.descricao} (${formatBRL(payload.valor)})`);
+      e.target.reset();
+      closeModal('modal-financeiro');
+      showToast('Lançamento financeiro salvo!');
+    });
+
+    window.baixarFinanceiro = async (id) => {
+      await updateDoc(doc(db, 'financeiro_lancamentos', id), { status: 'Pago' });
+      await registrarLog('Baixa Pagamento', 'Financeiro', id);
+      showToast('Pagamento confirmado!');
+    };
+
+    window.renderFinanceiro = () => {
+      document.getElementById('lista-financeiro').innerHTML = state.financeiro.map(f => `
+        <div class="card">
+          <div class="flex justify-between items-center">
+            <div>
+              <span class="badge ${f.status === 'Pago' ? 'badge-success' : 'badge-warning'}">${f.status}</span>
+              <strong class="text-sm"> ${f.descricao}</strong>
+            </div>
+            <strong style="color: ${f.categoria === 'Despesa Escritório' ? 'var(--danger)' : 'var(--success)'};">${formatBRL(f.valor)}</strong>
+          </div>
+          <div class="text-xs text-muted mt-1">${f.categoria} • ${f.clienteNome} • Venc.: ${formatDateBR(f.vencimento)}</div>
+          ${f.status !== 'Pago' ? `<div class="mt-2"><button class="btn-primary btn-sm" onclick="baixarFinanceiro('${f.id}')">✓ Dar Baixa (Pago)</button></div>` : ''}
+        </div>
+      `).join('') || '<p class="text-sm text-muted">Nenhum lançamento financeiro registrado.</p>';
+    };
+
+    // GERADOR DE DOCUMENTOS
+    window.preencherPreviewDocumento = () => {
+      const cliId = document.getElementById('doc-cliente').value;
+      const modelo = document.getElementById('doc-modelo').value;
+      const c = state.clientes.find(x => x.id === cliId) || {
+        nomeRazao: '[NOME DO CLIENTE]', estadoCivil: '[ESTADO CIVIL]', profissao: '[PROFISSÃO]',
+        rg: '[RG]', cpfCnpj: '[CPF/CNPJ]', endereco: '[ENDEREÇO COMPLETO]', cep: '[CEP]'
+      };
+
+      const qualificacao = `${c.nomeRazao.toUpperCase()}, ${c.estadoCivil || 'brasileiro(a)'}, ${c.profissao || 'profissão'}, portador(a) do RG nº ${c.rg || '___'}, inscrito(a) no CPF/CNPJ sob o nº ${c.cpfCnpj}, residente e domiciliado(a) na ${c.endereco || '___'}, CEP ${c.cep || '___'}`;
+
+      const texto = modelo === 'procuracao'
+        ? `PROCURAÇÃO AD JUDICIA ET EXTRA\n\nOUTORGANTE: ${qualificacao}.\n\nOUTORGADOS: Advogados integrantes do escritório, com poderes da cláusula "ad judicia et extra", para o foro em geral, podendo propor ações, recorrer, transigir, firmar compromissos, receber e dar quitação.\n\nLocal e data: ___________________, ${new Date().toLocaleDateString('pt-BR')}.\n\n_________________________________________\n${c.nomeRazao.toUpperCase()}`
+        : `DECLARAÇÃO DE HIPOSSUFICIÊNCIA ECONÔMICA\n\nEu, ${qualificacao}, DECLARO, para os devidos fins de direito e sob as penas da lei, que não possuo condições financeiras de arcar com as custas processuais e honorários advocatícios sem prejuízo do meu próprio sustento e de minha família, requerendo os benefícios da Justiça Gratuita (art. 98 do CPC).\n\nLocal e data: ___________________, ${new Date().toLocaleDateString('pt-BR')}.\n\n_________________________________________\n${c.nomeRazao.toUpperCase()}`;
+
+      document.getElementById('doc-preview').value = texto;
+    };
+
+    window.copiarTextoDocumento = () => {
+      navigator.clipboard.writeText(document.getElementById('doc-preview').value);
+      showToast('Documento copiado!');
+    };
+
+    window.imprimirDocumento = () => {
+      const conteudo = document.getElementById('doc-preview').value;
+      const win = window.open('', '', 'width=800,height=600');
+      win.document.write(`<pre style="font-family: Georgia, serif; white-space: pre-wrap; padding: 40px; line-height: 1.6; font-size: 14pt;">${conteudo}</pre>`);
+      win.document.close();
+      win.print();
+    };
+
+    // LOGS
+    window.openLogsModal = async () => {
+      openModal('modal-logs');
+      const snap = await getDocsSafeLogs();
+      document.getElementById('lista-logs').innerHTML = snap.map(l => `
+        <div style="padding: 6px 0; border-bottom: 1px solid var(--border);">
+          <strong>${l.usuarioNome}</strong> • ${l.acao} (${l.entidade}): ${l.detalhes}
+        </div>
+      `).join('') || 'Sem registros recentes.';
+    };
+
+    async function getDocsSafeLogs() {
+      const { getDocs } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");
+      const q = query(collection(db, 'logs_auditoria'), orderBy('criadoEm', 'desc'), limit(25));
+      const s = await getDocs(q);
+      return s.docs.map(d => d.data());
+    }
+  </script>
+</body>
+</html>

@@ -165,27 +165,57 @@
       background: #ffffff; border: 1px solid var(--border); border-radius: 10px;
       padding: 6px 10px; flex-shrink: 0;
     }
-    .login-logo-wrap {
-      display: flex; justify-content: center; margin-bottom: 12px;
-    }
-    .login-logo-wrap img {
-      max-width: 148px; width: 100%; height: auto; display: block;
-    }
     .header-logo-img {
       height: 28px; width: auto; display: block;
     }
 
-    /* LOGIN */
+    /* TELA DE LOGIN ELEGANTE */
     #login-screen {
-      min-height: 100vh; display: flex; align-items: center; justify-content: center;
-      padding: calc(20px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));
-      background: linear-gradient(135deg, #0f294a 0%, #1e3a8a 100%);
+      position: relative; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      padding: calc(22px + env(safe-area-inset-top)) 18px calc(22px + env(safe-area-inset-bottom));
+      background: radial-gradient(circle at 85% 12%, #1d4ed8 0%, #0f294a 52%, #06101f 100%);
+      overflow: hidden;
+    }
+    .login-glow {
+      position: absolute; width: 440px; height: 440px; border-radius: 50%;
+      background: rgba(56, 189, 248, 0.16); filter: blur(75px);
+      top: -130px; right: -110px; pointer-events: none;
     }
     .login-box {
-      background: var(--surface); width: 100%; max-width: 400px; padding: 26px;
-      border-radius: 16px; box-shadow: 0 20px 40px rgba(0,0,0,0.28);
+      position: relative; z-index: 1; background: var(--surface); width: 100%; max-width: 420px;
+      padding: 28px 24px; border-radius: 22px; border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 26px 65px rgba(2, 6, 23, 0.5);
     }
-    .brand-tag { font-size: 0.72rem; font-weight: 800; letter-spacing: 1px; color: var(--accent); text-transform: uppercase; text-align: center; }
+    .login-header { text-align: center; margin-bottom: 18px; }
+    .login-logo-wrap {
+      display: inline-flex; align-items: center; justify-content: center; margin-bottom: 10px;
+      background: #ffffff; border: 1px solid var(--border); border-radius: 16px;
+      padding: 10px 14px; box-shadow: 0 8px 22px rgba(15, 23, 42, 0.08);
+    }
+    .login-logo-wrap img { max-width: 138px; width: 100%; height: auto; display: block; }
+    .brand-tag {
+      display: inline-block; font-size: 0.7rem; font-weight: 800; letter-spacing: 1.2px;
+      color: var(--accent); background: rgba(2, 132, 199, 0.12); padding: 4px 10px;
+      border-radius: 999px; text-transform: uppercase;
+    }
+    .login-title { font-size: 1.32rem; font-weight: 800; color: var(--text); margin-top: 8px; }
+    .login-subtitle { text-align: center; margin-top: 4px; line-height: 1.45; }
+    .login-field { margin-bottom: 12px; }
+    .login-field input, .login-field select {
+      border-radius: 10px; padding: 11px 12px;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .login-field input:focus, .login-field select:focus {
+      box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15);
+    }
+    .login-password-wrap { position: relative; display: flex; align-items: center; }
+    .login-password-wrap input { padding-right: 42px; }
+    .login-eye-btn {
+      position: absolute; right: 6px; background: transparent; color: var(--text-muted);
+      padding: 6px 8px; font-size: 0.92rem;
+    }
+    .login-submit-btn { width: 100%; margin-top: 6px; padding: 11px 16px; border-radius: 10px; }
+    .login-pwa-btn { width: 100%; margin-top: 10px; border-radius: 10px; }
 
     /* TOPBAR */
     header.topbar {
@@ -298,34 +328,39 @@
 
   <!-- TELA DE LOGIN -->
   <section id="login-screen">
+    <div class="login-glow" aria-hidden="true"></div>
     <div class="login-box">
-      <div class="login-logo-wrap">
-        <div class="brand-logo-box">
+      <div class="login-header">
+        <div class="login-logo-wrap">
           <img class="js-maaf-logo" src="logo.png" alt="MAAF Jurídico" />
         </div>
+        <div><span class="brand-tag">MAAF SISTEMAS</span></div>
+        <h1 class="login-title">MAAF Jurídico</h1>
+        <p class="text-sm text-muted login-subtitle">Gestão 100% web de processos, prazos, clientes e honorários na palma da mão.</p>
       </div>
-      <div class="brand-tag">MAAF SISTEMAS</div>
-      <p class="text-sm text-muted mb-2" style="text-align: center; margin-top: 4px;">Controle de processos, prazos, clientes e honorários.</p>
 
       <form id="login-form" class="mt-2">
-        <div class="mb-2">
-          <label>Advogado cadastrado</label>
+        <div class="login-field">
+          <label for="login-adv-select">Advogado cadastrado</label>
           <select id="login-adv-select" onchange="selecionarAdvogadoLogin()">
             <option value="">Carregando advogados...</option>
           </select>
         </div>
-        <div class="mb-2">
-          <label>E-mail de acesso</label>
-          <input type="email" id="login-email" placeholder="advogado@escritorio.com.br" required />
+        <div class="login-field">
+          <label for="login-email">E-mail de acesso</label>
+          <input type="email" id="login-email" placeholder="advogado@escritorio.com.br" oninput="limparErroLogin()" required />
         </div>
-        <div class="mb-2">
-          <label>Senha</label>
-          <input type="password" id="login-password" placeholder="••••••••" required />
+        <div class="login-field">
+          <label for="login-password">Senha</label>
+          <div class="login-password-wrap">
+            <input type="password" id="login-password" placeholder="••••••••" oninput="limparErroLogin()" required />
+            <button type="button" class="login-eye-btn" onclick="alternarVisibilidadeSenhaLogin()" aria-label="Mostrar ou ocultar senha">👁️</button>
+          </div>
         </div>
-        <button type="submit" class="btn-primary" style="width: 100%; margin-top: 6px;">Entrar no Sistema</button>
+        <button type="submit" class="btn-primary login-submit-btn">Entrar no Sistema</button>
       </form>
-      <button type="button" class="btn-secondary btn-sm hidden" id="btn-install-login" style="width: 100%; margin-top: 10px;" onclick="instalarPwaApp()">📲 Instalar Aplicativo (PWA)</button>
-      <p id="login-error" class="text-xs mt-2" style="color: var(--danger);"></p>
+      <button type="button" class="btn-secondary btn-sm hidden login-pwa-btn" id="btn-install-login" onclick="instalarPwaApp()">📲 Instalar Aplicativo (PWA)</button>
+      <p id="login-error" class="text-xs mt-2" style="color: var(--danger); text-align: center;"></p>
     </div>
   </section>
 
@@ -518,7 +553,7 @@
         <div id="lista-financeiro" class="flex" style="flex-direction: column; gap: 10px;"></div>
       </section>
 
-      <!-- 6. CONFIGURAÇÕES (CADASTRO DE ADVOGADOS E GESTÃO DE USUÁRIOS) -->
+      <!-- 6. CONFIGURAÇÕES (CADASTRO DE ADVOGADOS, IA GEMINI E GESTÃO DE USUÁRIOS) -->
       <section id="view-configuracoes" class="view-section hidden">
         <div class="flex items-center justify-between mb-2 flex-wrap gap-1">
           <div>
@@ -533,6 +568,28 @@
         </div>
 
         <div id="lista-advogados" class="flex" style="flex-direction: column; gap: 10px;"></div>
+
+        <!-- ASSISTENTE DE IA (GEMINI) -->
+        <div id="secao-ia-config" class="card mt-3 hidden">
+          <h3 style="font-size: 1rem;">✨ Assistente de IA (Gemini)</h3>
+          <p class="text-xs text-muted mt-1">Apoio opcional para redigir explicações simples para clientes e rascunhos de documentos, sempre com revisão do advogado.</p>
+          <form id="form-ia-config" class="mt-2">
+            <div class="grid-2">
+              <div>
+                <label for="ia-api-key">Chave da API Gemini</label>
+                <input type="password" id="ia-api-key" placeholder="AIza..." />
+              </div>
+              <div>
+                <label for="ia-modelo">Modelo Gemini</label>
+                <input type="text" id="ia-modelo" value="gemini-2.5-flash" />
+              </div>
+            </div>
+            <div class="flex justify-between items-center mt-2 flex-wrap gap-2">
+              <span class="text-xs text-muted">Evite enviar dados sigilosos sem base legal e revisão humana.</span>
+              <button type="submit" class="btn-primary btn-sm" id="btn-salvar-ia">Salvar Config. IA</button>
+            </div>
+          </form>
+        </div>
 
         <!-- GESTÃO DE USUÁRIOS DO SISTEMA (APENAS PERFIL SÓCIO) -->
         <div id="secao-usuarios-config" class="card mt-3 hidden">
@@ -1050,8 +1107,11 @@
           <select id="andamento-advogado" required></select>
         </div>
         <div class="mb-2">
-          <label>Descrição em Linguagem Simples (para o cliente) *</label>
-          <textarea id="andamento-cliente-txt" rows="2" placeholder="Ex: Processo concluso para sentença do juiz." required></textarea>
+          <div class="flex justify-between items-center flex-wrap gap-1">
+            <label style="margin-bottom: 0;">Descrição em Linguagem Simples (para o cliente) *</label>
+            <button type="button" class="btn-secondary btn-sm" id="btn-ia-cliente" onclick="gerarTextoClienteComIa()">✨ Texto para Cliente</button>
+          </div>
+          <textarea id="andamento-cliente-txt" class="mt-1" rows="2" placeholder="Ex: Processo concluso para sentença do juiz." required></textarea>
         </div>
         <div class="mb-2">
           <div class="flex justify-between items-center">
@@ -1066,6 +1126,7 @@
             oninput="atualizarContadorNotaInterna()"
           ></textarea>
         </div>
+        <div class="text-xs text-muted mb-2" id="ia-andamento-status"></div>
         <button type="submit" class="btn-primary btn-sm">+ Registrar Movimentação</button>
       </form>
       <div id="lista-andamentos-modal"></div>
@@ -1208,10 +1269,18 @@
           </select>
         </div>
       </div>
+      <div class="mb-2">
+        <label for="doc-instrucao-ia">Instrução para IA (opcional — ex: ajustar cláusula ou tom)</label>
+        <input type="text" id="doc-instrucao-ia" placeholder="Ex: Deixe o texto mais objetivo e revise a concordância." />
+      </div>
       <textarea id="doc-preview" rows="10" style="line-height: 1.5;"></textarea>
-      <div class="flex justify-between mt-2">
-        <button type="button" class="btn-secondary" onclick="copiarTextoDocumento()">📋 Copiar Texto</button>
-        <button type="button" class="btn-primary" onclick="imprimirDocumento()">🖨️ Imprimir / Salvar PDF</button>
+      <div class="text-xs text-muted mt-1" id="ia-doc-status"></div>
+      <div class="flex justify-between mt-2 flex-wrap gap-2">
+        <button type="button" class="btn-secondary" id="btn-ia-doc" onclick="gerarDocumentoComIa()">✨ Gerar / Refinar com IA</button>
+        <div class="flex gap-1">
+          <button type="button" class="btn-secondary" onclick="copiarTextoDocumento()">📋 Copiar Texto</button>
+          <button type="button" class="btn-primary" onclick="imprimirDocumento()">🖨️ Imprimir / Salvar PDF</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1238,6 +1307,7 @@
             <option value="Usuário">Usuário</option>
             <option value="Financeiro">Financeiro</option>
             <option value="Prazo/Agenda">Prazo/Agenda</option>
+            <option value="IA Gemini">IA Gemini</option>
           </select>
         </div>
       </div>
@@ -1301,6 +1371,17 @@
           alert("Para instalar o app: abra o menu do navegador e escolha 'Instalar aplicativo' ou 'Adicionar à tela inicial'.");
         }
       };
+
+      window.alternarVisibilidadeSenhaLogin = () => {
+        const input = document.getElementById("login-password");
+        if (!input) return;
+        input.type = input.type === "password" ? "text" : "password";
+      };
+
+      window.limparErroLogin = () => {
+        const err = document.getElementById("login-error");
+        if (err) err.textContent = "";
+      };
     })();
   </script>
 
@@ -1355,6 +1436,7 @@
     const state = {
       user: null,
       perfil: { nome: '', perfil: 'socio', email: '' },
+      iaConfig: { apiKey: '', modelo: 'gemini-2.5-flash' },
       clientes: [],
       advogados: [],
       usuarios: [],
@@ -1400,6 +1482,8 @@
       const passInput = document.getElementById('login-password');
       if (!sel || !emailInput) return;
 
+      limparErroLogin();
+
       if (sel.value === '__MANUAL__') {
         emailInput.value = '';
         emailInput.focus();
@@ -1443,6 +1527,133 @@
         throw err;
       }
     }
+
+    // ASSISTENTE DE IA (GEMINI)
+    async function carregarConfigIa() {
+      try {
+        const snap = await getDoc(doc(db, 'configuracoes_escritorio', 'ia'));
+        if (snap.exists()) {
+          const data = snap.data();
+          state.iaConfig = {
+            apiKey: data.apiKey || '',
+            modelo: data.modelo || 'gemini-2.5-flash'
+          };
+          const keyEl = document.getElementById('ia-api-key');
+          const modEl = document.getElementById('ia-modelo');
+          if (keyEl) keyEl.value = state.iaConfig.apiKey;
+          if (modEl) modEl.value = state.iaConfig.modelo;
+        }
+      } catch (e) {
+        console.warn('Config IA não carregada:', e);
+      }
+    }
+
+    document.getElementById('form-ia-config').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!isSocioOrAdvogado()) {
+        showToast('Perfil sem permissão para alterar configurações de IA.');
+        return;
+      }
+      const apiKey = document.getElementById('ia-api-key').value.trim();
+      const modelo = (document.getElementById('ia-modelo').value.trim() || 'gemini-2.5-flash');
+      try {
+        await gravarNoFirestore(
+          () => setDoc(doc(db, 'configuracoes_escritorio', 'ia'), {
+            apiKey,
+            modelo,
+            atualizadoEm: serverTimestamp()
+          }),
+          'Falha ao salvar configuração de IA no Firebase.'
+        );
+        state.iaConfig = { apiKey, modelo };
+        await registrarLog('Configuração', 'IA Gemini', `Modelo: ${modelo}`, 'ia');
+        showToast('Configuração da IA salva no Firebase!');
+      } catch (_) {}
+    });
+
+    async function chamarGeminiTexto(promptTexto) {
+      const apiKey = (state.iaConfig?.apiKey || document.getElementById('ia-api-key')?.value || '').trim();
+      const modelo = (state.iaConfig?.modelo || document.getElementById('ia-modelo')?.value || 'gemini-2.5-flash').trim();
+      if (!apiKey) {
+        throw new Error('Configure a chave da API Gemini em Configurações antes de usar a IA.');
+      }
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const resp = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: promptTexto }] }]
+        })
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        throw new Error(data.error?.message || 'Erro ao consultar a API Gemini.');
+      }
+      const texto = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim() || '';
+      if (!texto) {
+        throw new Error('A IA não retornou texto.');
+      }
+      return { texto, modelo };
+    }
+
+    window.gerarTextoClienteComIa = async () => {
+      const notaInterna = document.getElementById('andamento-interno-txt')?.value.trim() || '';
+      const atualCliente = document.getElementById('andamento-cliente-txt')?.value.trim() || '';
+      const base = notaInterna || atualCliente;
+      if (!base) {
+        showToast('Escreva uma movimentação ou nota interna antes de pedir ajuda à IA.');
+        return;
+      }
+      const btn = document.getElementById('btn-ia-cliente');
+      const statusEl = document.getElementById('ia-andamento-status');
+      btn.disabled = true;
+      if (statusEl) statusEl.textContent = 'Gerando explicação simples para o cliente com IA...';
+      try {
+        const prompt =
+          'Você é um assistente de apoio a um escritório de advocacia no Brasil. ' +
+          'Reescreva o registro jurídico abaixo em linguagem simples, cordial e clara para o cliente final, ' +
+          'sem juridiquês excessivo e sem inventar fatos ou datas. Retorne apenas o texto final:\n\n' + base;
+        const { texto, modelo } = await chamarGeminiTexto(prompt);
+        document.getElementById('andamento-cliente-txt').value = texto;
+        if (statusEl) statusEl.textContent = `Rascunho gerado com ${modelo} — revise antes de salvar.`;
+        await registrarLog('Rascunho IA', 'IA Gemini', `Movimentação cliente (${modelo})`);
+      } catch (err) {
+        if (statusEl) statusEl.textContent = err.message;
+        showToast(err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    window.gerarDocumentoComIa = async () => {
+      const textoAtual = document.getElementById('doc-preview')?.value.trim() || '';
+      const instrucao = document.getElementById('doc-instrucao-ia')?.value.trim() || '';
+      const modeloDoc = document.getElementById('doc-modelo')?.value || 'documento';
+      if (!textoAtual && !instrucao) {
+        showToast('Selecione um cliente ou informe uma instrução para a IA.');
+        return;
+      }
+      const btn = document.getElementById('btn-ia-doc');
+      const statusEl = document.getElementById('ia-doc-status');
+      btn.disabled = true;
+      if (statusEl) statusEl.textContent = 'Gerando/refinando rascunho com IA...';
+      try {
+        const prompt =
+          `Você apoia a redação administrativa de um escritório de advocacia no Brasil (${modeloDoc}). ` +
+          'Mantenha os dados informados sem inventar informações e exija conferência jurídica humana. ' +
+          (instrucao ? `Instrução: ${instrucao}\n\n` : '') +
+          `Texto base:\n${textoAtual}`;
+        const { texto, modelo } = await chamarGeminiTexto(prompt);
+        document.getElementById('doc-preview').value = texto;
+        if (statusEl) statusEl.textContent = `Rascunho revisado com ${modelo} — confira antes de copiar ou imprimir.`;
+        await registrarLog('Rascunho IA', 'IA Gemini', `Documento (${modeloDoc}) com ${modelo}`);
+      } catch (err) {
+        if (statusEl) statusEl.textContent = err.message;
+        showToast(err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    };
 
     // FOTO DE PERFIL (CLOUDINARY + AVATAR + TELA CHEIA)
     function obterIniciais(nome = '') {
@@ -1986,9 +2197,11 @@
       if (perfilAtual === 'estagiario') {
         document.getElementById('btn-logs').classList.add('hidden');
         document.getElementById('btn-novo-advogado')?.classList.add('hidden');
+        document.getElementById('secao-ia-config')?.classList.add('hidden');
       } else {
         document.getElementById('btn-logs').classList.remove('hidden');
         document.getElementById('btn-novo-advogado')?.classList.remove('hidden');
+        document.getElementById('secao-ia-config')?.classList.remove('hidden');
       }
 
       const secUsuarios = document.getElementById('secao-usuarios-config');
@@ -2000,6 +2213,7 @@
 
       document.getElementById('login-screen').classList.add('hidden');
       document.getElementById('app-shell').classList.remove('hidden');
+      await carregarConfigIa();
       iniciarListenersFirestore();
     });
 
@@ -3280,6 +3494,8 @@
       openModal('modal-andamento');
       document.getElementById('andamento-proc-id').value = p.id;
       document.getElementById('andamento-titulo').textContent = `Movimentações • ${p.numeroCnj}`;
+      const iaStatus = document.getElementById('ia-andamento-status');
+      if (iaStatus) iaStatus.textContent = '';
       atualizarContadorNotaInterna();
 
       const selectAdv = document.getElementById('andamento-advogado');
@@ -3567,6 +3783,8 @@
         : `DECLARAÇÃO DE HIPOSSUFICIÊNCIA ECONÔMICA\n\nEu, ${qualificacao}, DECLARO, para os devidos fins de direito e sob as penas da lei, que não possuo condições financeiras de arcar com as custas processuais e honorários advocatícios sem prejuízo do meu próprio sustento e de minha família, requerendo os benefícios da Justiça Gratuita (art. 98 do CPC).\n\nLocal e data: ___________________, ${new Date().toLocaleDateString('pt-BR')}.\n\n_________________________________________\n${c.nomeRazao.toUpperCase()}`;
 
       document.getElementById('doc-preview').value = texto;
+      const st = document.getElementById('ia-doc-status');
+      if (st) st.textContent = '';
     };
 
     window.copiarTextoDocumento = () => {

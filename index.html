@@ -1664,6 +1664,15 @@
         return;
       }
 
+      const extrairMsgErro = (val) => {
+        if (!val) return '';
+        if (typeof val === 'string') return val;
+        if (typeof val === 'object') {
+          return val.message || val.error || val.reason || JSON.stringify(val);
+        }
+        return String(val);
+      };
+
       const textoOriginalBtn = btn ? btn.innerHTML : '🔎 CNJ';
       let segundosRestantes = 20;
       const controller = new AbortController();
@@ -1710,7 +1719,8 @@
           if (resp.status === 504) {
             throw new Error('Não foi possível fazer a leitura por motivo de não retorno do CNJ.');
           }
-          throw new Error(data.error || 'Não foi possível fazer a leitura por motivo de não retorno do CNJ.');
+          const detalheErro = extrairMsgErro(data?.error) || extrairMsgErro(data?.message);
+          throw new Error(detalheErro ? `Não foi possível fazer a leitura por motivo de não retorno do CNJ (${detalheErro}).` : 'Não foi possível fazer a leitura por motivo de não retorno do CNJ.');
         }
 
         const hit = data?.hits?.hits?.[0]?._source;
@@ -1747,9 +1757,10 @@
         await registrarLog('Consulta DataJud', 'Processo', `${cnjInput.value.trim()} (${tribunal})`, '');
         showToast('Dados do DataJud carregados para conferência!');
       } catch (err) {
+        const detalheCatch = extrairMsgErro(err?.message) || extrairMsgErro(err);
         const msgFalha = err?.name === 'AbortError'
           ? 'Não foi possível fazer a leitura por motivo de não retorno do CNJ.'
-          : (err.message || 'Não foi possível fazer a leitura por motivo de não retorno do CNJ.');
+          : (detalheCatch || 'Não foi possível fazer a leitura por motivo de não retorno do CNJ.');
         if (box && cont) {
           cont.textContent = msgFalha;
           box.classList.remove('hidden');

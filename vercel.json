@@ -1,0 +1,7 @@
+{
+  "functions": {
+    "api/datajud.js": {
+      "maxDuration": 25
+    }
+  }
+}

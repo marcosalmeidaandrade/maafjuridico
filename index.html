@@ -1666,24 +1666,21 @@
 
       if (btn) btn.disabled = true;
       try {
-        const url = `https://api-publica.datajud.cnj.jus.br/${alias}/_search`;
-        const resp = await fetch(url, {
+        const resp = await fetch('/api/datajud', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': 'APIKey cDZHYzlZa0JadVREZDJCendQbXY6SkJlTzNjLV9TRENyQk1RdnFKZGRQdw=='
-          },
-          body: JSON.stringify({
-            query: { match: { numeroProcesso: digitos } },
-            size: 1
-          })
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ alias, numeroProcesso: digitos })
         });
 
+        const data = await resp.json().catch(() => ({}));
+
         if (!resp.ok) {
-          throw new Error(`Consulta DataJud retornou status ${resp.status}.`);
+          if (resp.status === 404) {
+            throw new Error('Rota /api/datajud não encontrada na Vercel (404). Verifique se o arquivo api/datajud.js está na raiz do repositório.');
+          }
+          throw new Error(data.error || `Consulta DataJud retornou status ${resp.status}.`);
         }
 
-        const data = await resp.json();
         const hit = data?.hits?.hits?.[0]?._source;
         if (!hit) {
           if (box && cont) {
@@ -1719,10 +1716,10 @@
         showToast('Dados do DataJud carregados para conferência!');
       } catch (err) {
         if (box && cont) {
-          cont.textContent = `Não foi possível consultar o DataJud diretamente pelo navegador (${err.message} — o servidor do CNJ costuma restringir chamadas diretas por CORS sem proxy na Vercel). O CNJ é válido; você pode preencher os dados manualmente ou usar uma função /api/datajud na Vercel.`;
+          cont.textContent = `Falha na consulta DataJud via /api/datajud: ${err.message}`;
           box.classList.remove('hidden');
         }
-        showToast('CNJ válido, mas o navegador foi bloqueado por CORS no DataJud.');
+        showToast(err.message);
       } finally {
         if (btn) btn.disabled = false;
       }

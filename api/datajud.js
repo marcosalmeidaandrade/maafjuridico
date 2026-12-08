@@ -11,6 +11,9 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: "Método não permitido. Use POST." });
   }
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 8000);
+
   try {
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
     const alias = String(body.alias || "").trim();
@@ -32,13 +35,22 @@ export default async function handler(req, res) {
       },
       body: JSON.stringify({
         query: { match: { numeroProcesso } },
+        _source: ["numeroProcesso", "tribunal", "classe", "assuntos", "orgaoJulgador", "movimentos"],
         size: 1
-      })
+      }),
+      signal: controller.signal
     });
 
     const data = await upstreamResp.json().catch(() => ({}));
     return res.status(upstreamResp.status).json(data);
   } catch (err) {
+    if (err?.name === "AbortError") {
+      return res.status(504).json({
+        error: "O servidor público do DataJud (CNJ) demorou mais de 8s para responder. Tente novamente em instantes ou preencha manualmente."
+      });
+    }
     return res.status(502).json({ error: err?.message || "Falha ao consultar DataJud no servidor." });
+  } finally {
+    clearTimeout(timeoutId);
   }
 }

@@ -1669,7 +1669,10 @@
         const url = `https://api-publica.datajud.cnj.jus.br/${alias}/_search`;
         const resp = await fetch(url, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'APIKey cDZHYzlZa0JadVREZDJCendQbXY6SkJlTzNjLV9TRENyQk1RdnFKZGRQdw=='
+          },
           body: JSON.stringify({
             query: { match: { numeroProcesso: digitos } },
             size: 1
@@ -1716,10 +1719,10 @@
         showToast('Dados do DataJud carregados para conferência!');
       } catch (err) {
         if (box && cont) {
-          cont.textContent = `Não foi possível obter retorno do DataJud neste momento (${err.message}). Preencha manualmente se necessário.`;
+          cont.textContent = `Não foi possível consultar o DataJud diretamente pelo navegador (${err.message} — o servidor do CNJ costuma restringir chamadas diretas por CORS sem proxy na Vercel). O CNJ é válido; você pode preencher os dados manualmente ou usar uma função /api/datajud na Vercel.`;
           box.classList.remove('hidden');
         }
-        showToast('Consulta DataJud indisponível ou bloqueada neste ambiente.');
+        showToast('CNJ válido, mas o navegador foi bloqueado por CORS no DataJud.');
       } finally {
         if (btn) btn.disabled = false;
       }
@@ -2148,20 +2151,14 @@
     function validarNumeroCnj(cnjStr) {
       const d = (cnjStr || '').replace(/\D/g, '');
       if (d.length !== 20) return false;
-      const nnnnnnn = BigInt(d.slice(0, 7));
+      const nnnnnnn = d.slice(0, 7);
       const ddInformado = Number(d.slice(7, 9));
-      const aaaa = BigInt(d.slice(9, 13));
-      const j = BigInt(d.slice(13, 14));
-      const tr = BigInt(d.slice(14, 16));
-      const oooo = BigInt(d.slice(16, 20));
+      const aaaa = d.slice(9, 13);
+      const j = d.slice(13, 14);
+      const tr = d.slice(14, 16);
+      const oooo = d.slice(16, 20);
 
-      const baseSemDv =
-        nnnnnnn * 10000000000000n +
-        aaaa * 100000000n +
-        j * 10000000n +
-        tr * 100000n +
-        oooo * 100n;
-
+      const baseSemDv = BigInt(`${nnnnnnn}${aaaa}${j}${tr}${oooo}00`);
       const ddCalculado = 98 - Number(baseSemDv % 97n);
       return ddInformado === ddCalculado;
     }

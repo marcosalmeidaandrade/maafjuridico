@@ -1903,7 +1903,7 @@
         const hit = data?.hits?.hits?.[0]?._source;
         if (!hit) {
           if (box && cont) {
-            cont.textContent = `Nenhum registro público encontrado no DataJud (${alias}) para o CNJ informado.`;
+            cont.textContent = `Nenhum registro público encontrado no DataJud (${alias}) para o CNJ informado. Isso geralmente ocorre quando o processo tramita em segredo de justiça/sigilo, ainda não foi indexado pelo tribunal ou possui defasagem na base pública do CNJ. Preencha os campos manualmente ou use "✨ Colar Capa do Processo (IA)" acima.`;
             box.classList.remove('hidden');
           }
           return;

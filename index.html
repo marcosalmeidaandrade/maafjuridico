@@ -1666,11 +1666,27 @@
 
       const extrairMsgErro = (val) => {
         if (!val) return '';
-        if (typeof val === 'string') return val;
-        if (typeof val === 'object') {
-          return val.message || val.error || val.reason || JSON.stringify(val);
+        let textoBruto = '';
+        if (typeof val === 'string') {
+          textoBruto = val;
+        } else if (typeof val === 'object') {
+          textoBruto = val.message || val.error || val.reason || JSON.stringify(val);
+        } else {
+          textoBruto = String(val);
         }
-        return String(val);
+
+        if (/es_rejected_execution_exception|rejected execution|TaskExecutionTimeTrackingEsThreadPoolExecutor|queue capacity/i.test(textoBruto)) {
+          console.warn('Detalhe técnico DataJud (Elasticsearch):', textoBruto);
+          return 'fila de consulta do tribunal temporariamente sobrecarregada';
+        }
+        if (/timeout|timed out|AbortError|504/i.test(textoBruto)) {
+          return 'tempo limite de resposta excedido';
+        }
+        if (textoBruto.length > 180) {
+          console.warn('Detalhe técnico DataJud:', textoBruto);
+          return 'indisponibilidade momentânea na base pública';
+        }
+        return textoBruto;
       };
 
       const textoOriginalBtn = btn ? btn.innerHTML : '🔎 CNJ';
@@ -1720,7 +1736,11 @@
             throw new Error('Não foi possível fazer a leitura por motivo de não retorno do CNJ.');
           }
           const detalheErro = extrairMsgErro(data?.error) || extrairMsgErro(data?.message);
-          throw new Error(detalheErro ? `Não foi possível fazer a leitura por motivo de não retorno do CNJ (${detalheErro}).` : 'Não foi possível fazer a leitura por motivo de não retorno do CNJ.');
+          throw new Error(
+            detalheErro
+              ? `Não foi possível fazer a leitura por motivo de não retorno do CNJ (${detalheErro}).`
+              : 'Não foi possível fazer a leitura por motivo de não retorno do CNJ.'
+          );
         }
 
         const hit = data?.hits?.hits?.[0]?._source;
@@ -1758,9 +1778,12 @@
         showToast('Dados do DataJud carregados para conferência!');
       } catch (err) {
         const detalheCatch = extrairMsgErro(err?.message) || extrairMsgErro(err);
-        const msgFalha = err?.name === 'AbortError'
-          ? 'Não foi possível fazer a leitura por motivo de não retorno do CNJ.'
-          : (detalheCatch || 'Não foi possível fazer a leitura por motivo de não retorno do CNJ.');
+        let msgFalha = 'Não foi possível fazer a leitura por motivo de não retorno do CNJ.';
+        if (err?.name !== 'AbortError' && detalheCatch) {
+          msgFalha = detalheCatch.startsWith('Não foi possível') || detalheCatch.startsWith('Rota /api/datajud')
+            ? detalheCatch
+            : `Não foi possível fazer a leitura por motivo de não retorno do CNJ (${detalheCatch}).`;
+        }
         if (box && cont) {
           cont.textContent = msgFalha;
           box.classList.remove('hidden');

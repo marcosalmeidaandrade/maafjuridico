@@ -12,7 +12,7 @@ export default async function handler(req, res) {
   }
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 8000);
+  const timeoutId = setTimeout(() => controller.abort(), 20000);
 
   try {
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
@@ -46,10 +46,12 @@ export default async function handler(req, res) {
   } catch (err) {
     if (err?.name === "AbortError") {
       return res.status(504).json({
-        error: "O servidor público do DataJud (CNJ) demorou mais de 8s para responder. Tente novamente em instantes ou preencha manualmente."
+        error: "Não foi possível fazer a leitura por motivo de não retorno do CNJ dentro do tempo limite de 20 segundos."
       });
     }
-    return res.status(502).json({ error: err?.message || "Falha ao consultar DataJud no servidor." });
+    return res.status(502).json({
+      error: err?.message || "Não foi possível fazer a leitura por motivo de não retorno do CNJ."
+    });
   } finally {
     clearTimeout(timeoutId);
   }

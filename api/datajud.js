@@ -12,7 +12,7 @@ export default async function handler(req, res) {
   }
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 20000);
+  const timeoutId = setTimeout(() => controller.abort(), 55000);
 
   try {
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
@@ -46,7 +46,7 @@ export default async function handler(req, res) {
   } catch (err) {
     if (err?.name === "AbortError") {
       return res.status(504).json({
-        error: "Não foi possível fazer a leitura por motivo de não retorno do CNJ dentro do tempo limite de 20 segundos."
+        error: "Não foi possível fazer a leitura por motivo de não retorno do CNJ dentro do tempo limite de 60 segundos."
       });
     }
     return res.status(502).json({

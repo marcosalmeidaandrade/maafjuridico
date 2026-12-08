@@ -572,7 +572,7 @@
         <!-- ASSISTENTE DE IA (GEMINI) -->
         <div id="secao-ia-config" class="card mt-3 hidden">
           <h3 style="font-size: 1rem;">✨ Assistente de IA (Gemini)</h3>
-          <p class="text-xs text-muted mt-1">Apoio opcional para redigir explicações simples para clientes e rascunhos de documentos, sempre com revisão do advogado.</p>
+          <p class="text-xs text-muted mt-1">Apoio opcional para redigir explicações simples para clientes, triar publicações do DJe e refinar documentos, sempre com revisão do advogado.</p>
           <form id="form-ia-config" class="mt-2">
             <div class="grid-2">
               <div>
@@ -581,7 +581,7 @@
               </div>
               <div>
                 <label for="ia-modelo">Modelo Gemini</label>
-                <input type="text" id="ia-modelo" value="gemini-2.5-flash" />
+                <input type="text" id="ia-modelo" value="gemini-3.5-flash-lite" />
               </div>
             </div>
             <div class="flex justify-between items-center mt-2 flex-wrap gap-2">
@@ -891,7 +891,10 @@
         <div class="grid-3">
           <div>
             <label>Número CNJ *</label>
-            <input type="text" id="proc-cnj" placeholder="0000000-00.0000.0.00.0000" maxlength="25" oninput="aplicarMascaraCnj(); verificarConflitoProcesso();" required />
+            <div class="flex gap-1">
+              <input type="text" id="proc-cnj" placeholder="0000000-00.0000.0.00.0000" maxlength="25" oninput="aplicarMascaraCnj(); verificarConflitoProcesso();" required />
+              <button type="button" class="btn-secondary btn-sm" id="btn-buscar-datajud" onclick="consultarDataJudCnj()" title="Consultar DataJud CNJ">🔎 CNJ</button>
+            </div>
             <div id="proc-cnj-status" class="validation-hint"></div>
           </div>
           <div>
@@ -905,6 +908,10 @@
               <option value="false">Inativo</option>
             </select>
           </div>
+        </div>
+        <div id="datajud-resultado-box" class="card mt-1 hidden" style="background: var(--surface-2); padding: 10px;">
+          <div class="text-xs font-bold mb-1">🏛️ Consulta Pública DataJud (CNJ)</div>
+          <pre id="datajud-resultado-conteudo" class="text-xs" style="white-space: pre-wrap; line-height: 1.45;"></pre>
         </div>
         <div class="mt-1">
           <label>Advogado Responsável / Vinculado *</label>
@@ -1140,6 +1147,47 @@
         <h3>Novo Prazo, Tarefa ou Audiência</h3>
         <button class="btn-secondary btn-sm" onclick="closeModal('modal-prazo')">✕</button>
       </div>
+
+      <!-- Triagem de Publicação (DJe) com IA -->
+      <div class="card mb-2" style="background: var(--surface-2); padding: 10px;">
+        <div class="flex justify-between items-center flex-wrap gap-1 mb-1">
+          <strong class="text-xs">✨ Triagem de Publicação / Intimação (DJe) com IA</strong>
+          <button type="button" class="btn-secondary btn-sm" id="btn-triar-dje" onclick="triarPublicacaoDjeComIa()">✨ Triar Publicação (DJe)</button>
+        </div>
+        <textarea id="dje-texto-bruto" rows="2" placeholder="Cole aqui o recorte da intimação ou publicação do DJe..."></textarea>
+        <div class="text-xs text-muted mt-1" id="dje-triagem-status">Extrai CNJ, tipo de ato, prazo sugerido e resumo para conferência humana.</div>
+      </div>
+
+      <!-- Calculadora Automática de Prazos -->
+      <div class="card mb-2" style="background: var(--surface-2); padding: 10px;">
+        <div class="flex justify-between items-center flex-wrap gap-1 mb-1">
+          <strong class="text-xs">🧮 Calculadora Automática de Prazos</strong>
+          <button type="button" class="btn-secondary btn-sm" onclick="calcularPrazoProcessual()">Calcular Vencimento</button>
+        </div>
+        <div class="grid-3">
+          <div>
+            <label>Data Intimação / Publicação</label>
+            <input type="date" id="calc-data-base" onchange="calcularPrazoProcessual()" />
+          </div>
+          <div>
+            <label>Prazo (Dias)</label>
+            <input type="number" id="calc-dias" min="1" placeholder="Ex: 15" oninput="calcularPrazoProcessual()" />
+          </div>
+          <div>
+            <label>Contagem</label>
+            <select id="calc-contagem" onchange="calcularPrazoProcessual()">
+              <option value="uteis">Dias úteis</option>
+              <option value="corridos">Dias corridos</option>
+            </select>
+          </div>
+        </div>
+        <div class="mt-1">
+          <label>Feriados extras (AAAA-MM-DD, separados por vírgula ou linha)</label>
+          <input type="text" id="calc-feriados-extras" placeholder="Ex: 2026-12-08, 2026-12-24" oninput="calcularPrazoProcessual()" />
+        </div>
+        <div class="text-xs text-muted mt-1" id="calc-prazo-resumo">Informe data base e dias para calcular o vencimento. Confira feriados locais e regras do rito.</div>
+      </div>
+
       <form id="form-prazo">
         <div class="grid-2">
           <div>
@@ -1436,7 +1484,7 @@
     const state = {
       user: null,
       perfil: { nome: '', perfil: 'socio', email: '' },
-      iaConfig: { apiKey: '', modelo: 'gemini-2.5-flash' },
+      iaConfig: { apiKey: '', modelo: 'gemini-3.5-flash-lite' },
       clientes: [],
       advogados: [],
       usuarios: [],
@@ -1446,6 +1494,235 @@
       logsCache: [],
       filtroAgenda: 'todos',
       ordemAnexos: 'desc'
+    };
+
+    // CALCULADORA AUTOMÁTICA DE PRAZOS PROCESSUAIS
+    function parseIsoLocal(isoStr) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((isoStr || '').trim());
+      if (!m) return null;
+      return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    }
+
+    function toIsoLocal(dt) {
+      const y = dt.getFullYear();
+      const m = String(dt.getMonth() + 1).padStart(2, '0');
+      const d = String(dt.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function calcularPascoaData(ano) {
+      const a = ano % 19;
+      const b = Math.floor(ano / 100);
+      const c = ano % 100;
+      const d = Math.floor(b / 4);
+      const e = b % 4;
+      const f = Math.floor((b + 8) / 25);
+      const g = Math.floor((b - f + 1) / 3);
+      const h = (19 * a + b - d - g + 15) % 30;
+      const i = Math.floor(c / 4);
+      const k = c % 4;
+      const l = (32 + 2 * e + 2 * i - h - k) % 7;
+      const m = Math.floor((a + 11 * h + 22 * l) / 451);
+      const mes = Math.floor((h + l - 7 * m + 114) / 31);
+      const dia = ((h + l - 7 * m + 114) % 31) + 1;
+      return new Date(ano, mes - 1, dia);
+    }
+
+    function obterFeriadosIsoAno(ano) {
+      const fixos = [
+        `${ano}-01-01`,
+        `${ano}-04-21`,
+        `${ano}-05-01`,
+        `${ano}-09-07`,
+        `${ano}-10-12`,
+        `${ano}-11-02`,
+        `${ano}-11-15`,
+        `${ano}-11-20`,
+        `${ano}-12-25`
+      ];
+      const pascoa = calcularPascoaData(ano);
+      const addDias = (dias) => toIsoLocal(new Date(pascoa.getFullYear(), pascoa.getMonth(), pascoa.getDate() + dias));
+      return new Set([...fixos, addDias(-48), addDias(-47), addDias(-2), addDias(60)]);
+    }
+
+    function ehDiaUtil(dt, feriadosSet) {
+      const diaSemana = dt.getDay();
+      if (diaSemana === 0 || diaSemana === 6) return false;
+      return !feriadosSet.has(toIsoLocal(dt));
+    }
+
+    window.calcularPrazoProcessual = (diasOverride = null) => {
+      const baseIso = document.getElementById('calc-data-base')?.value || '';
+      const qtdDias = diasOverride !== null ? Number(diasOverride) : Number(document.getElementById('calc-dias')?.value || 0);
+      const contagem = document.getElementById('calc-contagem')?.value || 'uteis';
+      const extrasRaw = document.getElementById('calc-feriados-extras')?.value || '';
+      const resumoEl = document.getElementById('calc-prazo-resumo');
+
+      const dataBase = parseIsoLocal(baseIso);
+      if (!dataBase || !qtdDias || qtdDias < 1) {
+        if (resumoEl) resumoEl.textContent = 'Preencha a data da intimação/publicação e a quantidade de dias (>= 1).';
+        return;
+      }
+
+      const extrasSet = new Set(
+        extrasRaw
+          .split(/[\n,;]+/)
+          .map(s => s.trim())
+          .filter(s => /^\d{4}-\d{2}-\d{2}$/.test(s))
+      );
+
+      const feriadosCache = new Map();
+      const getFeriados = (ano) => {
+        if (!feriadosCache.has(ano)) {
+          feriadosCache.set(ano, new Set([...obterFeriadosIsoAno(ano), ...extrasSet]));
+        }
+        return feriadosCache.get(ano);
+      };
+
+      const cursor = new Date(dataBase.getFullYear(), dataBase.getMonth(), dataBase.getDate());
+      let restantes = qtdDias;
+
+      if (contagem === 'uteis') {
+        while (restantes > 0) {
+          cursor.setDate(cursor.getDate() + 1);
+          if (ehDiaUtil(cursor, getFeriados(cursor.getFullYear()))) {
+            restantes--;
+          }
+        }
+        while (!ehDiaUtil(cursor, getFeriados(cursor.getFullYear()))) {
+          cursor.setDate(cursor.getDate() + 1);
+        }
+      } else {
+        cursor.setDate(cursor.getDate() + qtdDias);
+        while (!ehDiaUtil(cursor, getFeriados(cursor.getFullYear()))) {
+          cursor.setDate(cursor.getDate() + 1);
+        }
+      }
+
+      const vencIso = toIsoLocal(cursor);
+      const przDataInput = document.getElementById('prz-data');
+      if (przDataInput) przDataInput.value = vencIso;
+
+      if (resumoEl) {
+        resumoEl.textContent =
+          `Vencimento sugerido: ${formatDateBR(vencIso)} (${qtdDias} ${qtdDias === 1 ? 'dia' : 'dias'} ${contagem === 'uteis' ? 'úteis' : 'corridos'}, prorrogado se cair em fim de semana/feriado). Confira feriados locais e regras do rito.`;
+      }
+      return vencIso;
+    };
+
+    // CONSULTA RÁPIDA VIA API PÚBLICA DO CNJ (DATAJUD)
+    function inferirEndpointDataJud(cnjDigitos) {
+      const tr = cnjDigitos.slice(14, 16);
+      const j = cnjDigitos.slice(13, 14);
+      const mapaTr = {
+        '8.19': 'api_publica_tjrj',
+        '8.26': 'api_publica_tjsp',
+        '8.13': 'api_publica_tjmg',
+        '8.08': 'api_publica_tjes',
+        '8.21': 'api_publica_tjrs',
+        '8.16': 'api_publica_tjpr',
+        '8.24': 'api_publica_tjsc',
+        '8.05': 'api_publica_tjba',
+        '8.07': 'api_publica_tjdft',
+        '8.17': 'api_publica_tjgo',
+        '8.18': 'api_publica_tjpe',
+        '8.06': 'api_publica_tjce',
+        '8.23': 'api_publica_tjrj',
+        '4.01': 'api_publica_trf1',
+        '4.02': 'api_publica_trf2',
+        '4.03': 'api_publica_trf3',
+        '4.04': 'api_publica_trf4',
+        '4.05': 'api_publica_trf5',
+        '4.06': 'api_publica_trf6',
+        '5.01': 'api_publica_trt1',
+        '5.02': 'api_publica_trt2',
+        '5.03': 'api_publica_trt3',
+        '5.15': 'api_publica_trt15'
+      };
+      const chave = `${j}.${tr}`;
+      return { alias: mapaTr[chave] || null, rotulo: chave };
+    }
+
+    window.consultarDataJudCnj = async () => {
+      const cnjInput = document.getElementById('proc-cnj');
+      const digitos = (cnjInput?.value || '').replace(/\D/g, '');
+      if (digitos.length !== 20 || !validarNumeroCnj(digitos)) {
+        showToast('Informe um número CNJ válido de 20 dígitos antes de consultar o DataJud.');
+        return;
+      }
+
+      const { alias, rotulo } = inferirEndpointDataJud(digitos);
+      const box = document.getElementById('datajud-resultado-box');
+      const cont = document.getElementById('datajud-resultado-conteudo');
+      const btn = document.getElementById('btn-buscar-datajud');
+
+      if (!alias) {
+        if (box && cont) {
+          cont.textContent = `Tribunal/segmento (${rotulo}) não mapeado automaticamente na consulta rápida. Preencha os dados do processo manualmente ou confira no portal do tribunal.`;
+          box.classList.remove('hidden');
+        }
+        return;
+      }
+
+      if (btn) btn.disabled = true;
+      try {
+        const url = `https://api-publica.datajud.cnj.jus.br/${alias}/_search`;
+        const resp = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            query: { match: { numeroProcesso: digitos } },
+            size: 1
+          })
+        });
+
+        if (!resp.ok) {
+          throw new Error(`Consulta DataJud retornou status ${resp.status}.`);
+        }
+
+        const data = await resp.json();
+        const hit = data?.hits?.hits?.[0]?._source;
+        if (!hit) {
+          if (box && cont) {
+            cont.textContent = `Nenhum registro público encontrado no DataJud (${alias}) para o CNJ informado.`;
+            box.classList.remove('hidden');
+          }
+          return;
+        }
+
+        const orgao = hit.orgaoJulgador?.nome || '';
+        const tribunal = hit.tribunal || alias.replace('api_publica_', '').toUpperCase();
+        const varaInput = document.getElementById('proc-vara');
+        if (varaInput && !varaInput.value.trim()) {
+          varaInput.value = [orgao, tribunal].filter(Boolean).join(' - ');
+        }
+
+        const classeNome = hit.classe?.nome || '-';
+        const assuntos = Array.isArray(hit.assuntos) ? hit.assuntos.map(a => a.nome).filter(Boolean).join(', ') : '-';
+        const movs = Array.isArray(hit.movimentos)
+          ? hit.movimentos.slice(-5).reverse().map(m => `• ${m.dataHora ? String(m.dataHora).slice(0, 10) : ''} — ${m.nome || ''}`)
+          : [];
+
+        if (box && cont) {
+          cont.textContent =
+            `Tribunal: ${tribunal}\n` +
+            `Órgão Julgador: ${orgao || '-'}\n` +
+            `Classe: ${classeNome}\n` +
+            `Assuntos: ${assuntos || '-'}\n` +
+            (movs.length ? `Últimas movimentações:\n${movs.join('\n')}` : '');
+          box.classList.remove('hidden');
+        }
+        await registrarLog('Consulta DataJud', 'Processo', `${cnjInput.value.trim()} (${tribunal})`, '');
+        showToast('Dados do DataJud carregados para conferência!');
+      } catch (err) {
+        if (box && cont) {
+          cont.textContent = `Não foi possível obter retorno do DataJud neste momento (${err.message}). Preencha manualmente se necessário.`;
+          box.classList.remove('hidden');
+        }
+        showToast('Consulta DataJud indisponível ou bloqueada neste ambiente.');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
     };
 
     // SELETOR DE ADVOGADOS CADASTRADOS NA TELA DE LOGIN
@@ -1536,7 +1813,7 @@
           const data = snap.data();
           state.iaConfig = {
             apiKey: data.apiKey || '',
-            modelo: data.modelo || 'gemini-2.5-flash'
+            modelo: data.modelo || 'gemini-3.5-flash-lite'
           };
           const keyEl = document.getElementById('ia-api-key');
           const modEl = document.getElementById('ia-modelo');
@@ -1555,7 +1832,7 @@
         return;
       }
       const apiKey = document.getElementById('ia-api-key').value.trim();
-      const modelo = (document.getElementById('ia-modelo').value.trim() || 'gemini-2.5-flash');
+      const modelo = (document.getElementById('ia-modelo').value.trim() || 'gemini-3.5-flash-lite');
       try {
         await gravarNoFirestore(
           () => setDoc(doc(db, 'configuracoes_escritorio', 'ia'), {
@@ -1573,7 +1850,7 @@
 
     async function chamarGeminiTexto(promptTexto) {
       const apiKey = (state.iaConfig?.apiKey || document.getElementById('ia-api-key')?.value || '').trim();
-      const modelo = (state.iaConfig?.modelo || document.getElementById('ia-modelo')?.value || 'gemini-2.5-flash').trim();
+      const modelo = (state.iaConfig?.modelo || document.getElementById('ia-modelo')?.value || 'gemini-3.5-flash-lite').trim();
       if (!apiKey) {
         throw new Error('Configure a chave da API Gemini em Configurações antes de usar a IA.');
       }
@@ -1619,6 +1896,67 @@
         await registrarLog('Rascunho IA', 'IA Gemini', `Movimentação cliente (${modelo})`);
       } catch (err) {
         if (statusEl) statusEl.textContent = err.message;
+        showToast(err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    window.triarPublicacaoDjeComIa = async () => {
+      const rawText = document.getElementById('dje-texto-bruto')?.value.trim() || '';
+      if (!rawText) {
+        showToast('Cole o texto da publicação ou intimação do DJe antes de triar com IA.');
+        return;
+      }
+      const btn = document.getElementById('btn-triar-dje');
+      const statusEl = document.getElementById('dje-triagem-status');
+      btn.disabled = true;
+      if (statusEl) statusEl.textContent = 'Analisando publicação do DJe com IA...';
+
+      try {
+        const prompt =
+          'Analise a publicação/intimação jurídica abaixo e responda SOMENTE em JSON válido (sem markdown) no formato: ' +
+          '{"numeroCnj":"","tipoAto":"","prazoDias":null,"tituloSugerido":"","resumo":""}. ' +
+          'Não invente dados ausentes:\n\n' + rawText;
+        const { texto, modelo } = await chamarGeminiTexto(prompt);
+        const jsonLimpo = texto.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```$/i, '').trim();
+        const parsed = JSON.parse(jsonLimpo);
+
+        if (parsed.numeroCnj) {
+          const limpo = String(parsed.numeroCnj).replace(/\D/g, '');
+          const selProc = document.getElementById('prz-processo');
+          if (selProc && limpo.length === 20) {
+            const matchOpt = Array.from(selProc.options).find(o => o.textContent.replace(/\D/g, '').includes(limpo));
+            if (matchOpt) selProc.value = matchOpt.value;
+          }
+        }
+
+        const tituloInput = document.getElementById('prz-titulo');
+        if (tituloInput) {
+          const sugestao = parsed.tituloSugerido || [parsed.tipoAto, parsed.resumo].filter(Boolean).join(' — ');
+          if (sugestao) tituloInput.value = sugestao.slice(0, 140);
+        }
+
+        const diasNum = Number(parsed.prazoDias);
+        if (diasNum > 0) {
+          const calcDiasInput = document.getElementById('calc-dias');
+          if (calcDiasInput) calcDiasInput.value = diasNum;
+          const calcBaseInput = document.getElementById('calc-data-base');
+          if (calcBaseInput && !calcBaseInput.value) {
+            calcBaseInput.value = toIsoLocal(new Date());
+          }
+          if (calcBaseInput?.value) {
+            calcularPrazoProcessual(diasNum);
+          }
+        }
+
+        if (statusEl) {
+          statusEl.textContent =
+            `Triagem (${modelo}): Ato "${parsed.tipoAto || '-'}" • CNJ "${parsed.numeroCnj || '-'}" • Prazo: ${diasNum > 0 ? diasNum + ' dia(s)' : 'não informado'} • Resumo: ${parsed.resumo || '-'}. Revise antes de salvar.`;
+        }
+        await registrarLog('Triagem DJe IA', 'IA Gemini', `Ato: ${parsed.tipoAto || '-'} | CNJ: ${parsed.numeroCnj || '-'}`);
+      } catch (err) {
+        if (statusEl) statusEl.textContent = `Falha na triagem: ${err.message}`;
         showToast(err.message);
       } finally {
         btn.disabled = false;
@@ -2082,6 +2420,10 @@
       popularSelects();
       document.getElementById(id).classList.remove('hidden');
       if (id === 'modal-documento') preencherPreviewDocumento();
+      if (id === 'modal-prazo') {
+        const calcBase = document.getElementById('calc-data-base');
+        if (calcBase && !calcBase.value) calcBase.value = toIsoLocal(new Date());
+      }
     };
     window.closeModal = (id) => document.getElementById(id).classList.add('hidden');
 
@@ -2991,7 +3333,7 @@
       }).join('') || '<p class="text-sm text-muted">Nenhum cliente encontrado.</p>';
     };
 
-    // PROCESSOS (CADASTRO, EDIÇÃO, EXCLUSÃO/DESATIVAÇÃO COM MOTIVO, CLOUDINARY E LOG)
+    // PROCESSOS (CADASTRO, EDIÇÃO, EXCLUSÃO/DESATIVAÇÃO COM MOTIVO, CLOUDINARY, DATAJUD E LOG)
     window.abrirNovoProcesso = () => {
       const advogadosAtivos = state.advogados.filter(a => a.ativo !== false);
       if (!advogadosAtivos.length) {
@@ -3006,6 +3348,7 @@
       document.getElementById('proc-base-legal').value = 'Execução de contrato / Mandato judicial (Art. 7º, V e Art. 11, II, d)';
       document.getElementById('proc-cnj-status').textContent = '';
       document.getElementById('proc-conflito-alerta').classList.add('hidden');
+      document.getElementById('datajud-resultado-box').classList.add('hidden');
       document.getElementById('modal-processo-titulo').textContent = 'Cadastro de Processo';
       document.getElementById('btn-salvar-processo').textContent = 'Salvar Processo';
       openModal('modal-processo');
@@ -3028,6 +3371,7 @@
       document.getElementById('proc-link').value = p.linkTribunal || '';
       document.getElementById('proc-sigilo').value = p.sigiloJustica || 'publico';
       document.getElementById('proc-base-legal').value = p.baseLegal || 'Execução de contrato / Mandato judicial (Art. 7º, V e Art. 11, II, d)';
+      document.getElementById('datajud-resultado-box').classList.add('hidden');
 
       const selCli = document.getElementById('proc-cliente');
       if (p.clienteId && Array.from(selCli.options).some(o => o.value === p.clienteId)) {
@@ -3160,6 +3504,7 @@
         document.getElementById('proc-edit-id').value = '';
         document.getElementById('proc-cnj-status').textContent = '';
         document.getElementById('proc-conflito-alerta').classList.add('hidden');
+        document.getElementById('datajud-resultado-box').classList.add('hidden');
         closeModal('modal-processo');
       } catch (_) {}
     });
@@ -3642,6 +3987,10 @@
         );
         await registrarLog('Agendamento', 'Prazo/Agenda', `${payload.tipo}: ${payload.titulo} (${formatDateBR(payload.dataVencimento)})`, ref.id);
         e.target.reset();
+        const resumoCalc = document.getElementById('calc-prazo-resumo');
+        if (resumoCalc) resumoCalc.textContent = 'Informe data base e dias para calcular o vencimento. Confira feriados locais e regras do rito.';
+        const statusDje = document.getElementById('dje-triagem-status');
+        if (statusDje) statusDje.textContent = 'Extrai CNJ, tipo de ato, prazo sugerido e resumo para conferência humana.';
         closeModal('modal-prazo');
         showToast('Compromisso gravado no Firebase!');
       } catch (_) {}

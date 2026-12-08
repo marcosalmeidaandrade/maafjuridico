@@ -914,6 +914,20 @@
           <pre id="datajud-resultado-conteudo" class="text-xs" style="white-space: pre-wrap; line-height: 1.45;"></pre>
         </div>
         <div class="mt-1">
+          <div class="flex justify-between items-center flex-wrap gap-1">
+            <span class="text-xs text-muted">Quer preencher Autor, Réu, Parte Contrária e Vara automaticamente?</span>
+            <button type="button" class="btn-secondary btn-sm" onclick="toggleBoxCapaIa()">✨ Colar Capa do Processo (IA)</button>
+          </div>
+          <div id="box-capa-ia" class="card mt-1 hidden" style="background: var(--surface-2); padding: 10px;">
+            <label class="text-xs font-bold">Cole aqui o texto da Capa do Processo (PJe / e-Proc / e-SAJ) ou Publicação DJe</label>
+            <textarea id="proc-capa-texto" rows="4" placeholder="Cole o cabeçalho/capa do processo contendo número CNJ, autor/requerente, réu/requerido, vara, comarca, classe, assunto ou valor da causa..."></textarea>
+            <div class="flex justify-between items-center mt-1 flex-wrap gap-1">
+              <span id="proc-capa-ia-status" class="text-xs text-muted">A IA extrai os campos e preenche o formulário para sua conferência.</span>
+              <button type="button" class="btn-primary btn-sm" id="btn-extrair-capa-ia" onclick="extrairDadosCapaComIa()">✨ Preencher Campos com IA</button>
+            </div>
+          </div>
+        </div>
+        <div class="mt-1">
           <label>Advogado Responsável / Vinculado *</label>
           <select id="proc-advogado" required></select>
         </div>
@@ -927,6 +941,8 @@
               <option>Família</option>
               <option>Criminal</option>
               <option>Consumidor</option>
+              <option>Tributário / Fiscal</option>
+              <option>Administrativo / Público</option>
             </select>
           </div>
           <div>
@@ -953,14 +969,28 @@
             <input type="text" id="proc-vara" placeholder="Ex: 1ª Vara Cível de Itaperuna/RJ" />
           </div>
           <div>
-            <label>Valor da Causa (R$)</label>
-            <input type="number" step="0.01" id="proc-valor" placeholder="0.00" />
+            <label>Classe / Assunto / Objeto</label>
+            <input type="text" id="proc-assunto" placeholder="Ex: Procedimento Comum Cível — Indenização por Dano Moral" />
           </div>
         </div>
         <div class="grid-2 mt-1">
           <div>
-            <label>Parte Contrária</label>
-            <input type="text" id="proc-contraria" oninput="verificarConflitoProcesso()" />
+            <label>Autor / Requerente (Identificado)</label>
+            <input type="text" id="proc-autor-nome" placeholder="Nome do Autor / Requerente" />
+          </div>
+          <div>
+            <label>Réu / Requerido (Identificado)</label>
+            <input type="text" id="proc-reu-nome" placeholder="Nome do Réu / Requerido" />
+          </div>
+        </div>
+        <div class="grid-3 mt-1">
+          <div>
+            <label>Parte Contrária *</label>
+            <input type="text" id="proc-contraria" placeholder="Parte adversa do cliente" oninput="verificarConflitoProcesso()" />
+          </div>
+          <div>
+            <label>Valor da Causa (R$)</label>
+            <input type="number" step="0.01" id="proc-valor" placeholder="0.00" />
           </div>
           <div>
             <label>Link Direto no Tribunal (PJe / e-SAJ)</label>
@@ -1643,6 +1673,133 @@
       return { alias: mapaTr[chave] || null, rotulo: chave };
     }
 
+    function inferirAreaJuridicaPorDataJud(digitos, classeNome, assuntosTexto) {
+      const seg = digitos.charAt(13);
+      const texto = `${classeNome || ''} ${assuntosTexto || ''}`.toLowerCase();
+
+      if (seg === '5' || /trabalh|reclamação trabalhista|rescisão|fgts|horas extras|verbas rescisórias/.test(texto)) {
+        return 'Trabalhista';
+      }
+      if (/previdenci|aposentadoria|auxílio-doença|auxilio-doenca|bpc|loas|pensão por morte|pensao por morte|inss|benefício por incapacidade/.test(texto)) {
+        return 'Previdenciário';
+      }
+      if (/família|familia|divórcio|divorcio|alimentos|guarda|inventário|inventario|interdição|interdicao|união estável|uniao estavel|sucessões|sucessoes/.test(texto)) {
+        return 'Família';
+      }
+      if (/criminal|penal|habeas corpus|inquérito|inquerito|ação penal|acao penal|execução penal|execucao penal|delito|crime/.test(texto)) {
+        return 'Criminal';
+      }
+      if (/consumidor|cdc|relação de consumo|relacao de consumo|negativação|negativacao|spc|serasa|plano de saúde|plano de saude|telefonia|bancário|bancario|indébito|indebito/.test(texto)) {
+        return 'Consumidor';
+      }
+      if (/tribut|execução fiscal|execucao fiscal|icms|iss|iptu|ipva|imposto|contribuição|contribuicao/.test(texto)) {
+        return 'Tributário / Fiscal';
+      }
+      if (/administrativ|servidor público|servidor publico|mandado de segurança|mandado de seguranca|improbidade|licitação|licitacao|fazenda pública|fazenda publica/.test(texto)) {
+        return 'Administrativo / Público';
+      }
+      return 'Cível';
+    }
+
+    window.toggleBoxCapaIa = () => {
+      const box = document.getElementById('box-capa-ia');
+      if (box) box.classList.toggle('hidden');
+    };
+
+    window.extrairDadosCapaComIa = async () => {
+      const textoCapa = (document.getElementById('proc-capa-texto')?.value || '').trim();
+      if (!textoCapa) {
+        showToast('Cole o texto da capa do processo ou publicação antes de pedir a extração.');
+        return;
+      }
+
+      const btn = document.getElementById('btn-extrair-capa-ia');
+      const statusEl = document.getElementById('proc-capa-ia-status');
+      if (btn) btn.disabled = true;
+      if (statusEl) statusEl.textContent = 'Analisando capa do processo com Gemini...';
+
+      try {
+        const prompt =
+          'Extraia os dados processuais do texto abaixo (capa de processo PJe/e-Proc/e-SAJ ou publicação DJe) e responda EXCLUSIVAMENTE com um JSON válido, sem markdown e sem explicações, no formato exato:\n' +
+          '{\n' +
+          '  "numeroCnj": "0000000-00.0000.0.00.0000 ou vazio",\n' +
+          '  "area": "Cível | Trabalhista | Previdenciário | Família | Criminal | Consumidor | Tributário / Fiscal | Administrativo / Público",\n' +
+          '  "tribunalComarcaVara": "Ex: 2ª Vara Cível de Itaperuna - TJRJ ou vazio",\n' +
+          '  "classeAssunto": "Classe e assunto principal resumidos ou vazio",\n' +
+          '  "autor": "Nome completo do Autor / Requerente / Exequente / Reclamante ou vazio",\n' +
+          '  "reu": "Nome completo do Réu / Requerido / Executado / Reclamado ou vazio",\n' +
+          '  "valorCausa": 0\n' +
+          '}\n\n' +
+          `Texto da capa/publicação:\n${textoCapa}`;
+
+        const { texto } = await chamarGeminiTexto(prompt);
+        const jsonLimpo = texto.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```\s*$/i, '').trim();
+        const dados = JSON.parse(jsonLimpo);
+
+        const cnjInput = document.getElementById('proc-cnj');
+        if (dados.numeroCnj && cnjInput && !cnjInput.value.trim()) {
+          cnjInput.value = dados.numeroCnj;
+          aplicarMascaraCnj();
+        }
+
+        const areaSelect = document.getElementById('proc-area');
+        if (dados.area && areaSelect) {
+          const optMatch = Array.from(areaSelect.options).find(o => o.value.toLowerCase() === String(dados.area).toLowerCase());
+          if (optMatch) areaSelect.value = optMatch.value;
+        }
+
+        const varaInput = document.getElementById('proc-vara');
+        if (dados.tribunalComarcaVara && varaInput) {
+          varaInput.value = dados.tribunalComarcaVara;
+        }
+
+        const assuntoInput = document.getElementById('proc-assunto');
+        if (dados.classeAssunto && assuntoInput) {
+          assuntoInput.value = dados.classeAssunto;
+        }
+
+        const autorInput = document.getElementById('proc-autor-nome');
+        const reuInput = document.getElementById('proc-reu-nome');
+        if (dados.autor && autorInput) autorInput.value = dados.autor;
+        if (dados.reu && reuInput) reuInput.value = dados.reu;
+
+        // Preencher Parte Contrária e Polo automaticamente com base no Cliente Vinculado (se já selecionado)
+        const cliId = document.getElementById('proc-cliente')?.value || '';
+        const cli = state.clientes.find(c => c.id === cliId);
+        const poloSelect = document.getElementById('proc-polo');
+        const contrariaInput = document.getElementById('proc-contraria');
+        const nomeCliNorm = (cli?.nomeRazao || '').toLowerCase().trim();
+        const autorStr = String(dados.autor || '').trim();
+        const reuStr = String(dados.reu || '').trim();
+
+        if (nomeCliNorm && autorStr && autorStr.toLowerCase().includes(nomeCliNorm)) {
+          if (poloSelect) poloSelect.value = 'Autor';
+          if (contrariaInput && reuStr) contrariaInput.value = reuStr;
+        } else if (nomeCliNorm && reuStr && reuStr.toLowerCase().includes(nomeCliNorm)) {
+          if (poloSelect) poloSelect.value = 'Réu';
+          if (contrariaInput && autorStr) contrariaInput.value = autorStr;
+        } else if (contrariaInput && !contrariaInput.value.trim()) {
+          const poloAtual = poloSelect?.value || 'Autor';
+          contrariaInput.value = poloAtual === 'Réu' ? autorStr : reuStr;
+        }
+
+        const valorNum = Number(dados.valorCausa || 0);
+        const valorInput = document.getElementById('proc-valor');
+        if (valorNum > 0 && valorInput) {
+          valorInput.value = valorNum.toFixed(2);
+        }
+
+        verificarConflitoProcesso();
+        if (statusEl) statusEl.textContent = '✓ Campos preenchidos com base na capa. Confira antes de salvar.';
+        showToast('Dados da capa extraídos com sucesso! Confira os campos.');
+      } catch (err) {
+        if (statusEl) statusEl.textContent = `Falha ao extrair dados: ${err.message}`;
+        showToast(err.message || 'Não foi possível extrair os dados da capa.');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    };
+
     window.consultarDataJudCnj = async () => {
       const cnjInput = document.getElementById('proc-cnj');
       const digitos = (cnjInput?.value || '').replace(/\D/g, '');
@@ -1759,8 +1916,21 @@
           varaInput.value = [orgao, tribunal].filter(Boolean).join(' - ');
         }
 
-        const classeNome = hit.classe?.nome || '-';
-        const assuntos = Array.isArray(hit.assuntos) ? hit.assuntos.map(a => a.nome).filter(Boolean).join(', ') : '-';
+        const classeNome = hit.classe?.nome || '';
+        const assuntos = Array.isArray(hit.assuntos) ? hit.assuntos.map(a => a.nome).filter(Boolean).join(', ') : '';
+
+        // Preenchimento automático da Área e do Assunto/Objeto a partir do DataJud
+        const areaInferida = inferirAreaJuridicaPorDataJud(digitos, classeNome, assuntos);
+        const areaSelect = document.getElementById('proc-area');
+        if (areaSelect && areaInferida) {
+          areaSelect.value = areaInferida;
+        }
+
+        const assuntoInput = document.getElementById('proc-assunto');
+        if (assuntoInput && !assuntoInput.value.trim()) {
+          assuntoInput.value = [classeNome, assuntos].filter(Boolean).join(' — ');
+        }
+
         const movs = Array.isArray(hit.movimentos)
           ? hit.movimentos.slice(-5).reverse().map(m => `• ${m.dataHora ? String(m.dataHora).slice(0, 10) : ''} — ${m.nome || ''}`)
           : [];
@@ -1768,14 +1938,16 @@
         if (box && cont) {
           cont.textContent =
             `Tribunal: ${tribunal}\n` +
-            `Órgão Julgador: ${orgao || '-'}\n` +
-            `Classe: ${classeNome}\n` +
+            `Órgão Julgador (Vara/Comarca): ${orgao || '-'}\n` +
+            `Área sugerida: ${areaInferida}\n` +
+            `Classe: ${classeNome || '-'}\n` +
             `Assuntos: ${assuntos || '-'}\n` +
+            `Obs. LGPD: A API pública do DataJud não retorna nomes de Autor/Réu; use "✨ Colar Capa do Processo (IA)" acima se desejar preencher as partes automaticamente.\n` +
             (movs.length ? `Últimas movimentações:\n${movs.join('\n')}` : '');
           box.classList.remove('hidden');
         }
         await registrarLog('Consulta DataJud', 'Processo', `${cnjInput.value.trim()} (${tribunal})`, '');
-        showToast('Dados do DataJud carregados para conferência!');
+        showToast('Dados do DataJud carregados e campos preenchidos!');
       } catch (err) {
         const detalheCatch = extrairMsgErro(err?.message) || extrairMsgErro(err);
         let msgFalha = 'Não foi possível fazer a leitura por motivo de não retorno do CNJ.';
@@ -3417,6 +3589,9 @@
       document.getElementById('proc-cnj-status').textContent = '';
       document.getElementById('proc-conflito-alerta').classList.add('hidden');
       document.getElementById('datajud-resultado-box').classList.add('hidden');
+      document.getElementById('box-capa-ia')?.classList.add('hidden');
+      if (document.getElementById('proc-capa-texto')) document.getElementById('proc-capa-texto').value = '';
+      if (document.getElementById('proc-capa-ia-status')) document.getElementById('proc-capa-ia-status').textContent = 'A IA extrai os campos e preenche o formulário para sua conferência.';
       document.getElementById('modal-processo-titulo').textContent = 'Cadastro de Processo';
       document.getElementById('btn-salvar-processo').textContent = 'Salvar Processo';
       openModal('modal-processo');
@@ -3434,9 +3609,13 @@
       document.getElementById('proc-polo').value = p.polo || 'Autor';
       document.getElementById('proc-status').value = p.status || 'Em andamento';
       document.getElementById('proc-vara').value = p.vara || '';
+      if (document.getElementById('proc-assunto')) document.getElementById('proc-assunto').value = p.assuntoObjeto || '';
+      if (document.getElementById('proc-autor-nome')) document.getElementById('proc-autor-nome').value = p.autorNome || '';
+      if (document.getElementById('proc-reu-nome')) document.getElementById('proc-reu-nome').value = p.reuNome || '';
       document.getElementById('proc-valor').value = p.valorCausa ?? '';
       document.getElementById('proc-contraria').value = p.parteContraria || '';
       document.getElementById('proc-link').value = p.linkTribunal || '';
+      document.getElementById('box-capa-ia')?.classList.add('hidden');
       document.getElementById('proc-sigilo').value = p.sigiloJustica || 'publico';
       document.getElementById('proc-base-legal').value = p.baseLegal || 'Execução de contrato / Mandato judicial (Art. 7º, V e Art. 11, II, d)';
       document.getElementById('datajud-resultado-box').classList.add('hidden');
@@ -3542,6 +3721,9 @@
         polo: document.getElementById('proc-polo').value,
         status: document.getElementById('proc-status').value,
         vara: document.getElementById('proc-vara').value.trim(),
+        assuntoObjeto: (document.getElementById('proc-assunto')?.value || '').trim(),
+        autorNome: (document.getElementById('proc-autor-nome')?.value || '').trim(),
+        reuNome: (document.getElementById('proc-reu-nome')?.value || '').trim(),
         valorCausa: Number(document.getElementById('proc-valor').value || 0),
         parteContraria,
         parteContrariaCpfCnpj: anterior?.parteContrariaCpfCnpj || '',
@@ -4013,6 +4195,7 @@
             </div>
             <div class="text-sm mt-1"><strong>Cliente (${p.polo}):</strong> ${p.clienteNome} ${p.parteContraria ? ' vs ' + p.parteContraria : ''}</div>
             <div class="text-xs mt-1"><strong>⚖️ Advogado:</strong> ${nomeAdv} ${oabAdv ? '• ' + oabAdv : ''}</div>
+            ${p.assuntoObjeto ? `<div class="text-xs mt-1"><strong>Assunto/Objeto:</strong> ${p.assuntoObjeto}</div>` : ''}
             <div class="text-xs text-muted mt-1">${p.vara || 'Vara não informada'}${p.baseLegal ? ' • 🛡️ ' + p.baseLegal : ''}</div>
             ${!estaAtivo && p.motivoDesativacao ? `<div class="text-xs mt-1" style="color: var(--danger);"><strong>Motivo da desativação:</strong> ${p.motivoDesativacao}</div>` : ''}
             <div class="flex gap-1 mt-2 flex-wrap">

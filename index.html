@@ -1664,12 +1664,41 @@
         return;
       }
 
+      const textoOriginalBtn = btn ? btn.innerHTML : '🔎 CNJ';
+      let segundosRestantes = 20;
+      const controller = new AbortController();
+      let finalizado = false;
+
+      const atualizarContagem = () => {
+        if (btn) btn.textContent = `⏳ ${segundosRestantes}s`;
+        if (box && cont) {
+          cont.textContent = `Consultando base pública do DataJud (CNJ)... Aguardando retorno: ${segundosRestantes}s`;
+          box.classList.remove('hidden');
+        }
+      };
+
       if (btn) btn.disabled = true;
+      atualizarContagem();
+
+      const intervaloId = setInterval(() => {
+        if (finalizado) return;
+        segundosRestantes -= 1;
+        if (segundosRestantes <= 0) {
+          segundosRestantes = 0;
+          atualizarContagem();
+          clearInterval(intervaloId);
+          controller.abort();
+        } else {
+          atualizarContagem();
+        }
+      }, 1000);
+
       try {
         const resp = await fetch('/api/datajud', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ alias, numeroProcesso: digitos })
+          body: JSON.stringify({ alias, numeroProcesso: digitos }),
+          signal: controller.signal
         });
 
         const data = await resp.json().catch(() => ({}));
@@ -1678,7 +1707,10 @@
           if (resp.status === 404) {
             throw new Error('Rota /api/datajud não encontrada na Vercel (404). Verifique se o arquivo api/datajud.js está na raiz do repositório.');
           }
-          throw new Error(data.error || `Consulta DataJud retornou status ${resp.status}.`);
+          if (resp.status === 504) {
+            throw new Error('Não foi possível fazer a leitura por motivo de não retorno do CNJ.');
+          }
+          throw new Error(data.error || 'Não foi possível fazer a leitura por motivo de não retorno do CNJ.');
         }
 
         const hit = data?.hits?.hits?.[0]?._source;
@@ -1715,13 +1747,21 @@
         await registrarLog('Consulta DataJud', 'Processo', `${cnjInput.value.trim()} (${tribunal})`, '');
         showToast('Dados do DataJud carregados para conferência!');
       } catch (err) {
+        const msgFalha = err?.name === 'AbortError'
+          ? 'Não foi possível fazer a leitura por motivo de não retorno do CNJ.'
+          : (err.message || 'Não foi possível fazer a leitura por motivo de não retorno do CNJ.');
         if (box && cont) {
-          cont.textContent = `Falha na consulta DataJud via /api/datajud: ${err.message}`;
+          cont.textContent = msgFalha;
           box.classList.remove('hidden');
         }
-        showToast(err.message);
+        showToast(msgFalha);
       } finally {
-        if (btn) btn.disabled = false;
+        finalizado = true;
+        clearInterval(intervaloId);
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = textoOriginalBtn;
+        }
       }
     };
 

@@ -600,6 +600,80 @@
           </div>
         </div>
 
+        <!-- Atualização Monetária Oficial (API SGS Banco Central do Brasil: SELIC / IPCA / INPC) -->
+        <div class="card mb-2">
+          <div class="flex justify-between items-center flex-wrap gap-1 mb-2">
+            <div>
+              <h3 style="font-size: 0.92rem;">📈 Atualização Monetária & Juros (Banco Central • SELIC / IPCA / INPC)</h3>
+              <div class="text-xs text-muted">Consulta direta às séries mensais oficiais do BCB (API SGS) para acordos, causas e cumprimento de sentença.</div>
+            </div>
+            <button type="button" class="btn-primary btn-sm" id="btn-calcular-bcb" onclick="calcularAtualizacaoMonetariaBcb()">🔄 Calcular Atualização</button>
+          </div>
+
+          <div class="grid-3">
+            <div>
+              <label>Valor Original (R$) *</label>
+              <input type="number" step="0.01" id="bcb-valor-original" placeholder="Ex: 15000.00" />
+            </div>
+            <div>
+              <label>Data Inicial (Vencimento / Fato) *</label>
+              <input type="date" id="bcb-data-inicio" />
+            </div>
+            <div>
+              <label>Data Final (Atualização) *</label>
+              <input type="date" id="bcb-data-fim" />
+            </div>
+          </div>
+
+          <div class="grid-3 mt-1">
+            <div>
+              <label>Índice Oficial (API SGS / BCB)</label>
+              <select id="bcb-indice">
+                <option value="4390">SELIC Acumulada Mensal (Série 4390)</option>
+                <option value="433">IPCA - IBGE Mensal (Série 433)</option>
+                <option value="188">INPC - IBGE Mensal (Série 188)</option>
+              </select>
+            </div>
+            <div>
+              <label>Juros Moratórios Simples (% a.m.)</label>
+              <input type="number" step="0.01" id="bcb-juros-mensal" value="0" placeholder="Ex: 1.00 (1% a.m.)" />
+            </div>
+            <div>
+              <label>Multa / Honorários Sobre Total (%)</label>
+              <input type="number" step="0.01" id="bcb-multa-perc" value="0" placeholder="Ex: 10 (Art. 523 §1º CPC)" />
+            </div>
+          </div>
+
+          <div class="text-xs text-muted mt-1" id="bcb-status-consulta">
+            Informe o valor, as datas e o índice desejado para consultar a série histórica oficial do Banco Central do Brasil.
+          </div>
+
+          <div id="bcb-resultado-box" class="mt-2 hidden" style="background: var(--surface-2); border-radius: 8px; padding: 12px; border: 1px solid var(--border);">
+            <div class="grid-3">
+              <div>
+                <div class="text-xs text-muted">Valor Corrigido (Índice)</div>
+                <strong class="text-sm" id="bcb-res-corrigido">R$ 0,00</strong>
+                <div class="text-xs text-muted" id="bcb-res-fator">Fator: 1,000000 (+0,00%)</div>
+              </div>
+              <div>
+                <div class="text-xs text-muted">Juros + Multa / Acréscimos</div>
+                <strong class="text-sm" id="bcb-res-acrescimos">R$ 0,00</strong>
+                <div class="text-xs text-muted" id="bcb-res-meses">0 mês(es) considerado(s)</div>
+              </div>
+              <div>
+                <div class="text-xs text-muted">Valor Total Atualizado</div>
+                <strong style="font-size: 1.05rem; color: var(--success);" id="bcb-res-total">R$ 0,00</strong>
+              </div>
+            </div>
+
+            <div class="flex gap-1 mt-2 flex-wrap" style="border-top: 1px dashed var(--border); padding-top: 8px;">
+              <button type="button" class="btn-secondary btn-sm" onclick="aplicarTotalBcbNoAlvara()">🧮 Jogar no Simulador de Alvará</button>
+              <button type="button" class="btn-secondary btn-sm" onclick="lancarTotalBcbNoFinanceiro()">➕ Criar Lançamento Financeiro</button>
+              <button type="button" class="btn-secondary btn-sm" onclick="copiarMemoriaCalculoBcb()">📋 Copiar Memória de Cálculo</button>
+            </div>
+          </div>
+        </div>
+
         <div id="lista-financeiro" class="flex" style="flex-direction: column; gap: 10px;"></div>
       </section>
 
@@ -7104,6 +7178,241 @@
         </div>
       `;
       }).join('') || '<p class="text-sm text-muted">Nenhum compromisso ou prazo encontrado nesta visualização.</p>';
+    };
+
+    // ATUALIZAÇÃO MONETÁRIA OFICIAL VIA API SGS DO BANCO CENTRAL DO BRASIL (SELIC / IPCA / INPC)
+    const BCB_SERIES_INFO = {
+      '4390': { nome: 'SELIC Acumulada Mensal (BCB 4390)', sigla: 'SELIC' },
+      '433': { nome: 'IPCA - IBGE Mensal (BCB 433)', sigla: 'IPCA' },
+      '188': { nome: 'INPC - IBGE Mensal (BCB 188)', sigla: 'INPC' }
+    };
+    const BCB_CACHE_SERIES = new Map();
+    window._ultimoCalculoBcb = null;
+
+    function formatarDataBrParaBcb(isoDate) {
+      const [y, m, d] = String(isoDate || '').slice(0, 10).split('-');
+      if (!y || !m || !d) return '';
+      return `${d}/${m}/${y}`;
+    }
+
+    function parseDataBrBcb(brStr) {
+      const [d, m, y] = String(brStr || '').trim().split('/').map(Number);
+      if (!d || !m || !y) return null;
+      return new Date(y, m - 1, d);
+    }
+
+    async function buscarSerieMensalBcb(serieCodigo, dataInicioIso, dataFimIso) {
+      // Busca desde o 1º dia do mês inicial até a data final para garantir a competência mensal completa
+      const [yIni, mIni] = dataInicioIso.split('-');
+      const inicioCompetenciaIso = `${yIni}-${mIni}-01`;
+      const dataIniBr = formatarDataBrParaBcb(inicioCompetenciaIso);
+      const dataFimBr = formatarDataBrParaBcb(dataFimIso);
+      const cacheKey = `${serieCodigo}_${dataIniBr}_${dataFimBr}`;
+
+      if (BCB_CACHE_SERIES.has(cacheKey)) {
+        return BCB_CACHE_SERIES.get(cacheKey);
+      }
+
+      const url = `https://api.bcb.gov.br/dados/serie/bcdata.sgs.${encodeURIComponent(serieCodigo)}/dados?formato=json&dataInicial=${encodeURIComponent(dataIniBr)}&dataFinal=${encodeURIComponent(dataFimBr)}`;
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 12000);
+
+      try {
+        const resp = await fetch(url, {
+          headers: { 'Accept': 'application/json' },
+          signal: ctrl.signal
+        });
+        clearTimeout(timer);
+        if (!resp.ok) {
+          throw new Error(`O Banco Central (API SGS) retornou status ${resp.status}.`);
+        }
+        const dados = await resp.json();
+        if (!Array.isArray(dados)) {
+          throw new Error('Formato inesperado retornado pela API do Banco Central.');
+        }
+        BCB_CACHE_SERIES.set(cacheKey, dados);
+        return dados;
+      } catch (err) {
+        clearTimeout(timer);
+        if (err?.name === 'AbortError') {
+          throw new Error('Tempo limite excedido ao consultar a API do Banco Central.');
+        }
+        throw err;
+      }
+    }
+
+    window.calcularAtualizacaoMonetariaBcb = async () => {
+      const valorOrig = Number(document.getElementById('bcb-valor-original')?.value || 0);
+      const dataIniIso = document.getElementById('bcb-data-inicio')?.value || '';
+      const dataFimIso = document.getElementById('bcb-data-fim')?.value || '';
+      const serieCodigo = document.getElementById('bcb-indice')?.value || '4390';
+      const jurosMensalPerc = Number(document.getElementById('bcb-juros-mensal')?.value || 0);
+      const multaPerc = Number(document.getElementById('bcb-multa-perc')?.value || 0);
+
+      const statusEl = document.getElementById('bcb-status-consulta');
+      const resBox = document.getElementById('bcb-resultado-box');
+      const btn = document.getElementById('btn-calcular-bcb');
+
+      if (!valorOrig || valorOrig <= 0) {
+        showToast('Informe um valor original maior que zero.');
+        return;
+      }
+      if (!dataIniIso || !dataFimIso) {
+        showToast('Informe a data inicial e a data final para atualização.');
+        return;
+      }
+      if (dataFimIso < dataIniIso) {
+        showToast('A data final deve ser igual ou posterior à data inicial.');
+        return;
+      }
+
+      const infoSerie = BCB_SERIES_INFO[serieCodigo] || { nome: `Série BCB ${serieCodigo}`, sigla: serieCodigo };
+      if (btn) btn.disabled = true;
+      if (statusEl) statusEl.textContent = `Consultando ${infoSerie.nome} no Banco Central do Brasil...`;
+
+      try {
+        const serieDados = await buscarSerieMensalBcb(serieCodigo, dataIniIso, dataFimIso);
+        const dtIni = parseIsoLocal(dataIniIso);
+        const dtFim = parseIsoLocal(dataFimIso);
+
+        // Competência final: não aplica índice de mês posterior ao mês da data final
+        const ymIni = dtIni.getFullYear() * 12 + dtIni.getMonth();
+        const ymFim = dtFim.getFullYear() * 12 + dtFim.getMonth();
+
+        let fatorAcumulado = 1.0;
+        const competenciasAplicadas = [];
+
+        for (const item of serieDados) {
+          const dtItem = parseDataBrBcb(item.data);
+          if (!dtItem) continue;
+          const ymItem = dtItem.getFullYear() * 12 + dtItem.getMonth();
+          if (ymItem < ymIni || ymItem > ymFim) continue;
+          // Se data inicial e final forem no mesmo mês, não há fechamento mensal completo anterior
+          if (ymIni === ymFim && dtIni.getDate() === dtFim.getDate()) continue;
+
+          const taxaPct = Number(String(item.valor || '0').replace(',', '.'));
+          if (!Number.isNaN(taxaPct)) {
+            fatorAcumulado *= (1 + taxaPct / 100);
+            competenciasAplicadas.push({
+              competencia: `${String(dtItem.getMonth() + 1).padStart(2, '0')}/${dtItem.getFullYear()}`,
+              taxaPct
+            });
+          }
+        }
+
+        const valorCorrigido = valorOrig * fatorAcumulado;
+        const variacaoIdxPct = (fatorAcumulado - 1) * 100;
+
+        // Cálculo de meses decorridos para juros moratórios simples
+        const diffDias = Math.max(0, Math.round((dtFim - dtIni) / 86400000));
+        const mesesDecorridos = diffDias / 30;
+        const valorJuros = jurosMensalPerc > 0 ? valorCorrigido * (jurosMensalPerc / 100) * mesesDecorridos : 0;
+        const subtotalComJuros = valorCorrigido + valorJuros;
+        const valorMulta = multaPerc > 0 ? subtotalComJuros * (multaPerc / 100) : 0;
+        const valorTotalAtualizado = subtotalComJuros + valorMulta;
+        const totalAcrescimos = (valorCorrigido - valorOrig) + valorJuros + valorMulta;
+
+        window._ultimoCalculoBcb = {
+          valorOrig,
+          dataIniIso,
+          dataFimIso,
+          serieCodigo,
+          serieNome: infoSerie.nome,
+          serieSigla: infoSerie.sigla,
+          fatorAcumulado,
+          variacaoIdxPct,
+          valorCorrigido,
+          jurosMensalPerc,
+          mesesDecorridos,
+          valorJuros,
+          multaPerc,
+          valorMulta,
+          valorTotalAtualizado,
+          competenciasAplicadas
+        };
+
+        document.getElementById('bcb-res-corrigido').textContent = formatBRL(valorCorrigido);
+        document.getElementById('bcb-res-fator').textContent =
+          `Fator: ${fatorAcumulado.toFixed(6).replace('.', ',')} (${variacaoIdxPct >= 0 ? '+' : ''}${variacaoIdxPct.toFixed(2).replace('.', ',')}%)`;
+        document.getElementById('bcb-res-acrescimos').textContent =
+          `${formatBRL(valorJuros + valorMulta)} (Corr.: ${formatBRL(valorCorrigido - valorOrig)})`;
+        document.getElementById('bcb-res-meses').textContent =
+          `${competenciasAplicadas.length} competência(s) ${infoSerie.sigla} • ${diffDias} dia(s)`;
+        document.getElementById('bcb-res-total').textContent = formatBRL(valorTotalAtualizado);
+
+        if (resBox) resBox.classList.remove('hidden');
+        if (statusEl) {
+          statusEl.textContent = `✓ Cálculo atualizado via API SGS do Banco Central (${infoSerie.nome}) até ${formatDateBR(dataFimIso)}.`;
+        }
+        await registrarLog('Cálculo BCB', 'Financeiro', `${infoSerie.sigla} • ${formatBRL(valorOrig)} -> ${formatBRL(valorTotalAtualizado)}`);
+        showToast('Atualização monetária calculada com dados oficiais do BCB!');
+      } catch (err) {
+        if (statusEl) statusEl.textContent = `Falha na consulta BCB: ${err.message}`;
+        showToast(err.message || 'Erro ao consultar índices do Banco Central.');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    };
+
+    window.aplicarTotalBcbNoAlvara = () => {
+      const calc = window._ultimoCalculoBcb;
+      if (!calc) return;
+      const alvTotal = document.getElementById('alv-total');
+      if (alvTotal) {
+        alvTotal.value = calc.valorTotalAtualizado.toFixed(2);
+        calcularAlvara();
+        alvTotal.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        showToast('Valor atualizado transferido para o Simulador de Alvará!');
+      }
+    };
+
+    window.lancarTotalBcbNoFinanceiro = () => {
+      const calc = window._ultimoCalculoBcb;
+      if (!calc) return;
+      openModal('modal-financeiro');
+      const valEl = document.getElementById('fin-valor');
+      const descEl = document.getElementById('fin-desc');
+      const vencEl = document.getElementById('fin-vencimento');
+      if (valEl) valEl.value = calc.valorTotalAtualizado.toFixed(2);
+      if (vencEl && !vencEl.value) vencEl.value = calc.dataFimIso || toIsoLocal(new Date());
+      if (descEl) {
+        descEl.value = `Atualização ${calc.serieSigla} (${formatDateBR(calc.dataIniIso)} a ${formatDateBR(calc.dataFimIso)}) - Orig. ${formatBRL(calc.valorOrig)}`;
+      }
+      showToast('Valores preenchidos no formulário de Lançamento Financeiro!');
+    };
+
+    window.copiarMemoriaCalculoBcb = async () => {
+      const calc = window._ultimoCalculoBcb;
+      if (!calc) return;
+      const textoMemoria =
+        `MEMÓRIA DE ATUALIZAÇÃO MONETÁRIA (BANCO CENTRAL DO BRASIL)\n` +
+        `Índice Oficial: ${calc.serieNome}\n` +
+        `Período: ${formatDateBR(calc.dataIniIso)} a ${formatDateBR(calc.dataFimIso)} (${calc.competenciasAplicadas.length} competência(s))\n` +
+        `Valor Original: ${formatBRL(calc.valorOrig)}\n` +
+        `Fator de Correção: ${calc.fatorAcumulado.toFixed(6).replace('.', ',')} (${calc.variacaoIdxPct >= 0 ? '+' : ''}${calc.variacaoIdxPct.toFixed(2).replace('.', ',')}%)\n` +
+        `Valor Corrigido pelo Índice: ${formatBRL(calc.valorCorrigido)}\n` +
+        (calc.jurosMensalPerc > 0
+          ? `Juros Moratórios (${calc.jurosMensalPerc}% a.m. • ${calc.mesesDecorridos.toFixed(2).replace('.', ',')} meses): ${formatBRL(calc.valorJuros)}\n`
+          : '') +
+        (calc.multaPerc > 0
+          ? `Multa / Acréscimo (${calc.multaPerc}%): ${formatBRL(calc.valorMulta)}\n`
+          : '') +
+        `VALOR TOTAL ATUALIZADO: ${formatBRL(calc.valorTotalAtualizado)}`;
+
+      try {
+        await navigator.clipboard.writeText(textoMemoria);
+        showToast('Memória de cálculo copiada! Cole na petição ou no WhatsApp.');
+      } catch (_) {
+        const tmp = document.createElement('textarea');
+        tmp.value = textoMemoria;
+        tmp.style.position = 'fixed';
+        tmp.style.opacity = '0';
+        document.body.appendChild(tmp);
+        tmp.select();
+        document.execCommand('copy');
+        document.body.removeChild(tmp);
+        showToast('Memória de cálculo copiada!');
+      }
     };
 
     // FINANCEIRO & ALVARÁS

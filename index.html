@@ -736,8 +736,12 @@
         </div>
         <div class="grid-3 mt-1">
           <div>
-            <label>CEP (Busca automática)</label>
-            <input type="text" id="cli-cep" placeholder="28300-000" maxlength="9" oninput="aplicarMascaraCep()" onblur="buscarCepCliente()" />
+            <label>CEP (ViaCEP / BrasilAPI)</label>
+            <div class="flex gap-1">
+              <input type="text" id="cli-cep" placeholder="28300-000" maxlength="9" oninput="aplicarMascaraCep()" onblur="buscarCepCliente()" style="flex: 1;" />
+              <button type="button" class="btn-secondary btn-sm" id="btn-buscar-cep-cli" onclick="buscarCepCliente(true)" title="Buscar CEP">🔎</button>
+            </div>
+            <div id="cli-cep-status" class="validation-hint"></div>
           </div>
           <div style="grid-column: span 2;">
             <label>Endereço Completo (Rua, Nº, Bairro, Cidade/UF)</label>
@@ -912,8 +916,12 @@
         </div>
         <div class="grid-3 mt-1">
           <div>
-            <label>CEP Profissional</label>
-            <input type="text" id="adv-cep" placeholder="28300-000" maxlength="9" oninput="aplicarMascaraCepAdv()" onblur="buscarCepAdvogado()" />
+            <label>CEP Profissional (ViaCEP / BrasilAPI)</label>
+            <div class="flex gap-1">
+              <input type="text" id="adv-cep" placeholder="28300-000" maxlength="9" oninput="aplicarMascaraCepAdv()" onblur="buscarCepAdvogado()" style="flex: 1;" />
+              <button type="button" class="btn-secondary btn-sm" id="btn-buscar-cep-adv" onclick="buscarCepAdvogado(true)" title="Buscar CEP">🔎</button>
+            </div>
+            <div id="adv-cep-status" class="validation-hint"></div>
           </div>
           <div style="grid-column: span 2;">
             <label>Endereço Profissional (para procuração/petição)</label>
@@ -3379,17 +3387,45 @@
       openModal('modal-advogado');
     };
 
-    window.buscarCepAdvogado = async () => {
-      const cep = document.getElementById('adv-cep').value.replace(/\D/g, '');
-      if (cep.length !== 8) return;
-      try {
-        const res = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
-        const data = await res.json();
-        if (!data.erro) {
-          document.getElementById('adv-endereco').value = `${data.logradouro}, nº , ${data.bairro}, ${data.localidade}/${data.uf}`;
-          showToast('Endereço profissional preenchido pelo CEP!');
+    window._ultimoCepConsultadoAdv = '';
+    window.buscarCepAdvogado = async (forcar = false) => {
+      const cepInput = document.getElementById('adv-cep');
+      const endInput = document.getElementById('adv-endereco');
+      const statusEl = document.getElementById('adv-cep-status');
+      const cep = (cepInput?.value || '').replace(/\D/g, '');
+      if (cep.length !== 8) {
+        if (forcar && statusEl) {
+          statusEl.textContent = 'Informe um CEP válido com 8 dígitos.';
+          statusEl.className = 'validation-hint validation-err';
         }
-      } catch (e) {}
+        return;
+      }
+      if (!forcar && window._ultimoCepConsultadoAdv === cep && endInput?.value.trim()) return;
+      window._ultimoCepConsultadoAdv = cep;
+
+      if (statusEl) {
+        statusEl.textContent = 'Consultando CEP (ViaCEP / BrasilAPI)...';
+        statusEl.className = 'validation-hint';
+      }
+
+      const info = await consultarCepComFallback(cep);
+      if (!info) {
+        if (statusEl) {
+          statusEl.textContent = 'CEP não localizado ou serviços indisponíveis. Preencha manualmente.';
+          statusEl.className = 'validation-hint validation-err';
+        }
+        if (forcar) showToast('Não foi possível localizar o CEP automaticamente.');
+        return;
+      }
+
+      if (endInput) {
+        endInput.value = formatarEnderecoCep(info, endInput.value);
+      }
+      if (statusEl) {
+        statusEl.textContent = `✓ Endereço profissional preenchido via ${info.fonte} (${info.cidade || ''}/${info.uf || ''})`;
+        statusEl.className = 'validation-hint validation-ok';
+      }
+      showToast(`Endereço profissional preenchido via ${info.fonte}!`);
     };
 
     document.getElementById('form-advogado').addEventListener('submit', async (e) => {
@@ -3608,17 +3644,103 @@
       return diffs.length ? diffs.join(' | ') : 'Dados revisados sem alteração de campo.';
     }
 
-    window.buscarCepCliente = async () => {
-      const cep = document.getElementById('cli-cep').value.replace(/\D/g, '');
-      if (cep.length !== 8) return;
+    async function consultarCepComFallback(cepDigitos) {
+      // 1ª tentativa: ViaCEP
       try {
-        const res = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
-        const data = await res.json();
-        if (!data.erro) {
-          document.getElementById('cli-endereco').value = `${data.logradouro}, nº , ${data.bairro}, ${data.localidade}/${data.uf}`;
-          showToast('Endereço preenchido pelo CEP!');
+        const ctrl1 = new AbortController();
+        const t1 = setTimeout(() => ctrl1.abort(), 5000);
+        const r1 = await fetch(`https://viacep.com.br/ws/${cepDigitos}/json/`, { signal: ctrl1.signal });
+        clearTimeout(t1);
+        if (r1.ok) {
+          const d1 = await r1.json();
+          if (!d1.erro) {
+            return {
+              logradouro: (d1.logradouro || '').trim(),
+              bairro: (d1.bairro || '').trim(),
+              cidade: (d1.localidade || '').trim(),
+              uf: (d1.uf || '').trim(),
+              fonte: 'ViaCEP'
+            };
+          }
         }
-      } catch (e) {}
+      } catch (_) {}
+
+      // 2ª tentativa (fallback): BrasilAPI v2
+      try {
+        const ctrl2 = new AbortController();
+        const t2 = setTimeout(() => ctrl2.abort(), 6000);
+        const r2 = await fetch(`https://brasilapi.com.br/api/cep/v2/${cepDigitos}`, { signal: ctrl2.signal });
+        clearTimeout(t2);
+        if (r2.ok) {
+          const d2 = await r2.json();
+          if (d2 && (d2.city || d2.street)) {
+            return {
+              logradouro: (d2.street || '').trim(),
+              bairro: (d2.neighborhood || '').trim(),
+              cidade: (d2.city || '').trim(),
+              uf: (d2.state || '').trim(),
+              fonte: 'BrasilAPI'
+            };
+          }
+        }
+      } catch (_) {}
+
+      return null;
+    }
+
+    function formatarEnderecoCep(info, enderecoAtual = '') {
+      const partes = [];
+      if (info.logradouro) {
+        // Preserva número já digitado se houver
+        const matchNum = /,\s*n[ºo]?\s*([^,]+)/i.exec(enderecoAtual);
+        const numExistente = matchNum && matchNum[1].trim() ? matchNum[1].trim() : '';
+        partes.push(numExistente ? `${info.logradouro}, nº ${numExistente}` : `${info.logradouro}, nº `);
+      }
+      if (info.bairro) partes.push(info.bairro);
+      if (info.cidade && info.uf) partes.push(`${info.cidade}/${info.uf}`);
+      else if (info.cidade) partes.push(info.cidade);
+      return partes.join(', ');
+    }
+
+    window._ultimoCepConsultadoCli = '';
+    window.buscarCepCliente = async (forcar = false) => {
+      const cepInput = document.getElementById('cli-cep');
+      const endInput = document.getElementById('cli-endereco');
+      const statusEl = document.getElementById('cli-cep-status');
+      const cep = (cepInput?.value || '').replace(/\D/g, '');
+      if (cep.length !== 8) {
+        if (forcar && statusEl) {
+          statusEl.textContent = 'Informe um CEP válido com 8 dígitos.';
+          statusEl.className = 'validation-hint validation-err';
+        }
+        return;
+      }
+      if (!forcar && window._ultimoCepConsultadoCli === cep && endInput?.value.trim()) return;
+      window._ultimoCepConsultadoCli = cep;
+
+      if (statusEl) {
+        statusEl.textContent = 'Consultando CEP (ViaCEP / BrasilAPI)...';
+        statusEl.className = 'validation-hint';
+      }
+
+      const info = await consultarCepComFallback(cep);
+      if (!info) {
+        if (statusEl) {
+          statusEl.textContent = 'CEP não localizado ou serviços indisponíveis. Preencha o endereço manualmente.';
+          statusEl.className = 'validation-hint validation-err';
+        }
+        if (forcar) showToast('Não foi possível localizar o CEP automaticamente.');
+        return;
+      }
+
+      if (endInput) {
+        endInput.value = formatarEnderecoCep(info, endInput.value);
+      }
+      if (statusEl) {
+        statusEl.textContent = `✓ Endereço preenchido via ${info.fonte} (${info.cidade || ''}/${info.uf || ''})`;
+        statusEl.className = 'validation-hint validation-ok';
+      }
+      showToast(`Endereço preenchido via ${info.fonte}!`);
     };
 
     document.getElementById('form-cliente').addEventListener('submit', async (e) => {

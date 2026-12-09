@@ -517,6 +517,7 @@
             <p class="text-xs text-muted">Controle operacional diário e semanal por advogado, com alertas de vencimento e envio rápido via WhatsApp.</p>
           </div>
           <div class="flex gap-1 flex-wrap">
+            <button class="btn-secondary btn-sm" onclick="abrirConsultaDjen()">📡 Consultar DJEN / Comunica PJe</button>
             <button class="btn-whatsapp btn-sm" onclick="enviarResumoPautaWhatsApp()">📲 Enviar Pauta Filtrada</button>
             <button class="btn-primary btn-sm" onclick="abrirNovoPrazo()">+ Novo Lançamento</button>
           </div>
@@ -1557,6 +1558,84 @@
     </div>
   </div>
 
+  <!-- MODAL: CONSULTA PÚBLICA DJEN / COMUNICA PJE (CNJ) -->
+  <div id="modal-djen" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width: 900px;">
+      <div class="flex justify-between items-center mb-2 flex-wrap gap-1">
+        <div>
+          <h3>📡 Consulta de Intimações & Publicações • DJEN / Comunica PJe (CNJ)</h3>
+          <div class="text-xs text-muted">Busca oficial na API pública do CNJ (comunicaapi.pje.jus.br) por OAB, nome do advogado ou número CNJ.</div>
+        </div>
+        <button type="button" class="btn-secondary btn-sm" onclick="closeModal('modal-djen')">✕</button>
+      </div>
+
+      <form id="form-consulta-djen" class="card mb-2" style="background: var(--surface-2); padding: 12px;">
+        <div class="grid-3">
+          <div>
+            <label>Advogado Cadastrado (Preenche OAB/Nome)</label>
+            <select id="djen-advogado-select" onchange="aoSelecionarAdvogadoDjen()">
+              <option value="">Preencher manualmente...</option>
+            </select>
+          </div>
+          <div>
+            <label>Número da OAB</label>
+            <input type="text" id="djen-numero-oab" placeholder="Ex: 123456" />
+          </div>
+          <div>
+            <label>UF da OAB</label>
+            <select id="djen-uf-oab">
+              <option value="">Todas / Não informar</option>
+              <option value="RJ">RJ</option><option value="SP">SP</option><option value="MG">MG</option>
+              <option value="ES">ES</option><option value="AC">AC</option><option value="AL">AL</option>
+              <option value="AP">AP</option><option value="AM">AM</option><option value="BA">BA</option>
+              <option value="CE">CE</option><option value="DF">DF</option><option value="GO">GO</option>
+              <option value="MA">MA</option><option value="MT">MT</option><option value="MS">MS</option>
+              <option value="PA">PA</option><option value="PB">PB</option><option value="PR">PR</option>
+              <option value="PE">PE</option><option value="PI">PI</option><option value="RN">RN</option>
+              <option value="RS">RS</option><option value="RO">RO</option><option value="RR">RR</option>
+              <option value="SC">SC</option><option value="SE">SE</option><option value="TO">TO</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-3 mt-1">
+          <div>
+            <label>Nome do Advogado (Opcional)</label>
+            <input type="text" id="djen-nome-advogado" placeholder="Nome completo ou parcial" />
+          </div>
+          <div>
+            <label>Número CNJ (Opcional)</label>
+            <input type="text" id="djen-numero-cnj" placeholder="0000000-00.0000.0.00.0000" maxlength="25" />
+          </div>
+          <div>
+            <label>Tribunal (Sigla opcional)</label>
+            <input type="text" id="djen-tribunal" placeholder="Ex: TJRJ, TJSP, TRF2, TRT1" style="text-transform: uppercase;" />
+          </div>
+        </div>
+
+        <div class="grid-3 mt-1">
+          <div>
+            <label>Data Disponibilização (Início)</label>
+            <input type="date" id="djen-data-inicio" />
+          </div>
+          <div>
+            <label>Data Disponibilização (Fim)</label>
+            <input type="date" id="djen-data-fim" />
+          </div>
+          <div class="flex items-end">
+            <button type="submit" class="btn-primary" id="btn-executar-djen" style="width: 100%;">🔎 Buscar Intimações no DJEN</button>
+          </div>
+        </div>
+
+        <div class="text-xs text-muted mt-2" id="djen-status-busca">
+          Dica: selecione um advogado cadastrado ou informe OAB + UF e o período desejado para listar as comunicações publicadas.
+        </div>
+      </form>
+
+      <div id="djen-resultados-lista" class="flex" style="flex-direction: column; gap: 10px; max-height: 54vh; overflow-y: auto;"></div>
+    </div>
+  </div>
+
   <!-- MODAL: GERADOR DE DOCUMENTOS -->
   <div id="modal-documento" class="modal-backdrop hidden">
     <div class="modal-card">
@@ -2512,6 +2591,259 @@
         showToast(err.message);
       } finally {
         btn.disabled = false;
+      }
+    };
+
+    // CONSULTA PÚBLICA DJEN / COMUNICA PJE (comunicaapi.pje.jus.br)
+    window._djenResultadosAtuais = [];
+
+    window.abrirConsultaDjen = (cnjPredefinido = '') => {
+      const selAdv = document.getElementById('djen-advogado-select');
+      if (selAdv) {
+        const ativos = (state.advogados || []).filter(a => a.ativo !== false);
+        selAdv.innerHTML =
+          '<option value="">Preencher manualmente...</option>' +
+          ativos.map(a => `<option value="${a.id}">${a.nome} (${formatOabLabel(a)})</option>`).join('');
+        if (ativos.length === 1) {
+          selAdv.value = ativos[0].id;
+        }
+      }
+
+      const hoje = new Date();
+      const seteDiasAtras = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 7);
+      const dtIniEl = document.getElementById('djen-data-inicio');
+      const dtFimEl = document.getElementById('djen-data-fim');
+      if (dtIniEl && !dtIniEl.value) dtIniEl.value = toIsoLocal(seteDiasAtras);
+      if (dtFimEl && !dtFimEl.value) dtFimEl.value = toIsoLocal(hoje);
+
+      if (cnjPredefinido) {
+        const cnjEl = document.getElementById('djen-numero-cnj');
+        if (cnjEl) cnjEl.value = cnjPredefinido;
+      }
+
+      if (selAdv && selAdv.value) {
+        aoSelecionarAdvogadoDjen();
+      }
+
+      openModal('modal-djen');
+    };
+
+    window.aoSelecionarAdvogadoDjen = () => {
+      const advId = document.getElementById('djen-advogado-select')?.value || '';
+      const adv = (state.advogados || []).find(a => a.id === advId);
+      if (!adv) return;
+      const oabEl = document.getElementById('djen-numero-oab');
+      const ufEl = document.getElementById('djen-uf-oab');
+      const nomeEl = document.getElementById('djen-nome-advogado');
+      if (oabEl) oabEl.value = String(adv.oab || '').replace(/\D/g, '');
+      if (ufEl && adv.uf) ufEl.value = String(adv.uf).toUpperCase();
+      if (nomeEl && !nomeEl.value.trim()) nomeEl.value = adv.nome || '';
+    };
+
+    function limparHtmlComunicacaoDjen(textoHtml) {
+      const div = document.createElement('div');
+      div.innerHTML = String(textoHtml || '');
+      return (div.textContent || div.innerText || '').replace(/\s+/g, ' ').trim();
+    }
+
+    function formatarCnj20Digitos(dig) {
+      const d = String(dig || '').replace(/\D/g, '');
+      if (d.length !== 20) return String(dig || '');
+      return `${d.slice(0, 7)}-${d.slice(7, 9)}.${d.slice(9, 13)}.${d.slice(13, 14)}.${d.slice(14, 16)}.${d.slice(16, 20)}`;
+    }
+
+    async function consultarDjenApi(payload) {
+      // 1ª tentativa: rota serverless /api/djen (evita bloqueios CORS)
+      try {
+        const resp = await fetch('/api/djen', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (resp.ok) {
+          return data;
+        }
+        if (resp.status !== 404 && resp.status !== 405) {
+          throw new Error(data.error || `Erro HTTP ${resp.status} ao consultar DJEN.`);
+        }
+      } catch (err) {
+        if (err.message && !err.message.includes('Failed to fetch')) {
+          throw err;
+        }
+      }
+
+      // 2ª tentativa (fallback direto no navegador caso /api/djen não esteja publicado ainda)
+      const params = new URLSearchParams();
+      params.set('pagina', '1');
+      params.set('itensPorPagina', '20');
+      if (payload.numeroOab) params.set('numeroOab', payload.numeroOab);
+      if (payload.ufOab) params.set('ufOab', payload.ufOab);
+      if (payload.nomeAdvogado) params.set('nomeAdvogado', payload.nomeAdvogado);
+      if (payload.numeroProcesso) params.set('numeroProcesso', payload.numeroProcesso);
+      if (payload.siglaTribunal) params.set('siglaTribunal', payload.siglaTribunal);
+      if (payload.dataDisponibilizacaoInicio) params.set('dataDisponibilizacaoInicio', payload.dataDisponibilizacaoInicio);
+      if (payload.dataDisponibilizacaoFim) params.set('dataDisponibilizacaoFim', payload.dataDisponibilizacaoFim);
+
+      const directResp = await fetch(`https://comunicaapi.pje.jus.br/api/v1/comunicacao?${params.toString()}`, {
+        headers: { 'Accept': 'application/json' }
+      });
+      if (!directResp.ok) {
+        throw new Error(`O Comunica PJe (CNJ) retornou status ${directResp.status}.`);
+      }
+      return await directResp.json();
+    }
+
+    document.getElementById('form-consulta-djen')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const numeroOab = (document.getElementById('djen-numero-oab')?.value || '').replace(/\D/g, '');
+      const ufOab = (document.getElementById('djen-uf-oab')?.value || '').trim().toUpperCase();
+      const nomeAdvogado = (document.getElementById('djen-nome-advogado')?.value || '').trim();
+      const numeroProcesso = (document.getElementById('djen-numero-cnj')?.value || '').replace(/\D/g, '');
+      const siglaTribunal = (document.getElementById('djen-tribunal')?.value || '').trim().toUpperCase();
+      const dataDisponibilizacaoInicio = document.getElementById('djen-data-inicio')?.value || '';
+      const dataDisponibilizacaoFim = document.getElementById('djen-data-fim')?.value || '';
+
+      if (!numeroOab && !nomeAdvogado && !numeroProcesso) {
+        showToast('Informe o número da OAB, o nome do advogado ou o número CNJ.');
+        return;
+      }
+
+      const btn = document.getElementById('btn-executar-djen');
+      const statusEl = document.getElementById('djen-status-busca');
+      const listaEl = document.getElementById('djen-resultados-lista');
+
+      if (btn) btn.disabled = true;
+      if (statusEl) statusEl.textContent = 'Consultando comunicações no DJEN / Comunica PJe (CNJ)...';
+      if (listaEl) listaEl.innerHTML = '<p class="text-xs text-muted">Buscando publicações na base oficial do CNJ...</p>';
+
+      try {
+        const data = await consultarDjenApi({
+          numeroOab,
+          ufOab,
+          nomeAdvogado,
+          numeroProcesso,
+          siglaTribunal,
+          dataDisponibilizacaoInicio,
+          dataDisponibilizacaoFim
+        });
+
+        const itens = Array.isArray(data?.items)
+          ? data.items
+          : Array.isArray(data)
+            ? data
+            : [];
+
+        window._djenResultadosAtuais = itens;
+
+        if (!itens.length) {
+          if (statusEl) statusEl.textContent = 'Nenhuma publicação encontrada no DJEN para os filtros informados.';
+          if (listaEl) listaEl.innerHTML = '<p class="text-xs text-muted">Nenhuma intimação ou publicação localizada nesse período/filtro. Tente ampliar o intervalo de datas ou buscar apenas pelo número da OAB + UF.</p>';
+          return;
+        }
+
+        const totalCount = Number(data?.count || itens.length);
+        if (statusEl) {
+          statusEl.textContent = `✓ ${itens.length} publicação(ões) exibida(s) (total encontrado: ${totalCount}). Clique em "Lançar Prazo / Triar IA" para enviar direto para a Agenda.`;
+        }
+
+        await registrarLog('Consulta DJEN', 'Agenda', `OAB: ${numeroOab || '-'}/${ufOab || '-'} • Adv: ${nomeAdvogado || '-'} • Resultados: ${itens.length}`);
+
+        listaEl.innerHTML = itens.map((item, idx) => {
+          const cnjFmt = formatarCnj20Digitos(item.numero_processo || item.numeroprocessocommascara || '');
+          const procCadastrado = (state.processos || []).find(p =>
+            String(p.numeroCnj || '').replace(/\D/g, '') === String(item.numero_processo || '').replace(/\D/g, '')
+          );
+          const tribunal = item.siglaTribunal || '-';
+          const orgao = item.nomeOrgao || '-';
+          const tipoCom = item.tipoComunicacao || 'Comunicação';
+          const dataDisp = item.datadisponibilizacao || item.data_disponibilizacao || '-';
+          const textoLimpo = limparHtmlComunicacaoDjen(item.texto || '');
+          const destinatarios = Array.isArray(item.destinatarios)
+            ? item.destinatarios.map(d => d.nome).filter(Boolean).join(', ')
+            : '';
+
+          return `
+            <div class="card" style="padding: 12px;">
+              <div class="flex justify-between items-center flex-wrap gap-1">
+                <div>
+                  <span class="badge badge-info">${tribunal}</span>
+                  <span class="badge badge-warning">${tipoCom}</span>
+                  ${procCadastrado ? '<span class="badge badge-success">✓ Processo Cadastrado</span>' : ''}
+                  <strong class="text-sm"> ${cnjFmt || 'Processo não informado'}</strong>
+                </div>
+                <span class="text-xs text-muted">Disponibilização: <strong>${dataDisp}</strong></span>
+              </div>
+              <div class="text-xs text-muted mt-1">
+                Órgão: ${orgao}${destinatarios ? ' • Partes/Dest.: ' + destinatarios : ''}
+              </div>
+              <div class="card mt-1" style="background: var(--surface-2); padding: 8px; max-height: 120px; overflow-y: auto; font-size: 0.78rem; line-height: 1.45;">
+                ${textoLimpo || 'Sem teor textual disponível.'}
+              </div>
+              <div class="flex gap-1 mt-2 flex-wrap">
+                <button type="button" class="btn-primary btn-sm" onclick="enviarPublicacaoDjenParaPrazo(${idx}, false)">📅 Lançar Prazo na Agenda</button>
+                <button type="button" class="btn-secondary btn-sm" onclick="enviarPublicacaoDjenParaPrazo(${idx}, true)">✨ Triar com IA & Calcular Prazo</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch (err) {
+        if (statusEl) statusEl.textContent = `Falha na consulta DJEN: ${err.message}`;
+        if (listaEl) listaEl.innerHTML = `<p class="text-xs" style="color: var(--danger);">${err.message}</p>`;
+        showToast(err.message || 'Erro ao consultar DJEN / Comunica PJe.');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+
+    window.enviarPublicacaoDjenParaPrazo = (idx, acionarIa = false) => {
+      const item = (window._djenResultadosAtuais || [])[idx];
+      if (!item) return;
+
+      const cnjDig = String(item.numero_processo || '').replace(/\D/g, '');
+      const procCadastrado = (state.processos || []).find(p =>
+        String(p.numeroCnj || '').replace(/\D/g, '') === cnjDig
+      );
+
+      const textoLimpo = limparHtmlComunicacaoDjen(item.texto || '');
+      const tipoCom = item.tipoComunicacao || 'Intimação DJEN';
+      const dataDispRaw = String(item.datadisponibilizacao || item.data_disponibilizacao || '').trim();
+
+      // Converte DD/MM/YYYY ou YYYY-MM-DD para ISO local YYYY-MM-DD
+      let dataDispIso = '';
+      if (/^\d{4}-\d{2}-\d{2}/.test(dataDispRaw)) {
+        dataDispIso = dataDispRaw.slice(0, 10);
+      } else if (/^\d{2}\/\d{2}\/\d{4}/.test(dataDispRaw)) {
+        const [dd, mm, yyyy] = dataDispRaw.slice(0, 10).split('/');
+        dataDispIso = `${yyyy}-${mm}-${dd}`;
+      }
+
+      closeModal('modal-djen');
+      abrirNovoPrazo(procCadastrado ? procCadastrado.id : '');
+
+      const djeBox = document.getElementById('dje-texto-bruto');
+      if (djeBox) djeBox.value = textoLimpo;
+
+      const tituloEl = document.getElementById('prz-titulo');
+      if (tituloEl) {
+        const cnjFmt = formatarCnj20Digitos(cnjDig);
+        tituloEl.value = `${tipoCom}${cnjFmt ? ' • ' + cnjFmt : ''} (${item.siglaTribunal || 'DJEN'})`.slice(0, 140);
+      }
+
+      const obsEl = document.getElementById('prz-obs');
+      if (obsEl) {
+        obsEl.value = `[DJEN ${item.siglaTribunal || ''} • Disp. ${dataDispRaw || '-'}] ${textoLimpo.slice(0, 350)}`;
+      }
+
+      const calcBaseEl = document.getElementById('calc-data-base');
+      if (calcBaseEl && dataDispIso) {
+        calcBaseEl.value = dataDispIso;
+      }
+
+      if (acionarIa) {
+        triarPublicacaoDjeComIa();
+      } else {
+        showToast('Publicação do DJEN carregada no formulário de Prazo!');
       }
     };
 

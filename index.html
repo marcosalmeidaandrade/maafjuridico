@@ -1291,9 +1291,13 @@
       <!-- Calculadora Automática de Prazos -->
       <div class="card mb-2" style="background: var(--surface-2); padding: 10px;">
         <div class="flex justify-between items-center flex-wrap gap-1 mb-1">
-          <strong class="text-xs">🧮 Calculadora Automática de Prazos</strong>
-          <button type="button" class="btn-secondary btn-sm" onclick="calcularPrazoProcessual()">Calcular Vencimento</button>
+          <strong class="text-xs">🧮 Calculadora Automática de Prazos (BrasilAPI Feriados)</strong>
+          <div class="flex gap-1 flex-wrap">
+            <button type="button" class="btn-secondary btn-sm" id="btn-sinc-feriados" onclick="sincronizarFeriadosBrasilApi(true)" title="Atualizar feriados nacionais oficiais via BrasilAPI">📅 Sincronizar Feriados</button>
+            <button type="button" class="btn-secondary btn-sm" onclick="calcularPrazoProcessual()">Calcular Vencimento</button>
+          </div>
         </div>
+        <div class="text-xs text-muted mb-1" id="calc-feriados-status">Feriados nacionais oficiais: sincronizando com BrasilAPI...</div>
         <div class="grid-3">
           <div>
             <label>Data Intimação / Publicação</label>
@@ -1786,30 +1790,130 @@
       return new Date(ano, mes - 1, dia);
     }
 
-    function obterFeriadosIsoAno(ano) {
-      const fixos = [
-        `${ano}-01-01`,
-        `${ano}-04-21`,
-        `${ano}-05-01`,
-        `${ano}-09-07`,
-        `${ano}-10-12`,
-        `${ano}-11-02`,
-        `${ano}-11-15`,
-        `${ano}-11-20`,
-        `${ano}-12-25`
-      ];
+    const FERIADOS_BRASILAPI_CACHE = new Map(); // ano -> { mapa: Map(iso -> nome), fonte: 'BrasilAPI' | 'Fallback Local' }
+
+    function obterFeriadosFallbackMapa(ano) {
+      const mapa = new Map([
+        [`${ano}-01-01`, 'Confraternização Universal'],
+        [`${ano}-04-21`, 'Tiradentes'],
+        [`${ano}-05-01`, 'Dia do Trabalho'],
+        [`${ano}-09-07`, 'Independência do Brasil'],
+        [`${ano}-10-12`, 'Nossa Senhora Aparecida'],
+        [`${ano}-11-02`, 'Finados'],
+        [`${ano}-11-15`, 'Proclamação da República'],
+        [`${ano}-11-20`, 'Dia Nacional de Zumbi e da Consciência Negra'],
+        [`${ano}-12-25`, 'Natal']
+      ]);
       const pascoa = calcularPascoaData(ano);
       const addDias = (dias) => toIsoLocal(new Date(pascoa.getFullYear(), pascoa.getMonth(), pascoa.getDate() + dias));
-      return new Set([...fixos, addDias(-48), addDias(-47), addDias(-2), addDias(60)]);
+      mapa.set(addDias(-48), 'Carnaval (Segunda-feira)');
+      mapa.set(addDias(-47), 'Carnaval (Terça-feira)');
+      mapa.set(addDias(-2), 'Sexta-feira Santa');
+      mapa.set(addDias(60), 'Corpus Christi');
+      return mapa;
     }
 
-    function ehDiaUtil(dt, feriadosSet) {
+    async function carregarFeriadosAnoBrasilApi(ano, forcar = false) {
+      const anoNum = Number(ano);
+      if (!anoNum || anoNum < 1900 || anoNum > 2100) {
+        return { mapa: obterFeriadosFallbackMapa(new Date().getFullYear()), fonte: 'Fallback Local' };
+      }
+      if (!forcar && FERIADOS_BRASILAPI_CACHE.has(anoNum)) {
+        return FERIADOS_BRASILAPI_CACHE.get(anoNum);
+      }
+
+      const storageKey = `maaf_jur_feriados_${anoNum}`;
+      if (!forcar) {
+        try {
+          const salvo = localStorage.getItem(storageKey);
+          if (salvo) {
+            const parsed = JSON.parse(salvo);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              const entry = { mapa: new Map(parsed), fonte: 'BrasilAPI (Cache)' };
+              FERIADOS_BRASILAPI_CACHE.set(anoNum, entry);
+              return entry;
+            }
+          }
+        } catch (_) {}
+      }
+
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 6000);
+        const resp = await fetch(`https://brasilapi.com.br/api/feriados/v1/${anoNum}`, { signal: ctrl.signal });
+        clearTimeout(timer);
+        if (resp.ok) {
+          const lista = await resp.json();
+          if (Array.isArray(lista) && lista.length > 0) {
+            const mapa = new Map();
+            // Também inclui segunda-feira de Carnaval e Corpus Christi caso não venham na lista nacional base
+            const fallbackBase = obterFeriadosFallbackMapa(anoNum);
+            for (const [dtIso, nm] of fallbackBase.entries()) {
+              if (nm.includes('Carnaval') || nm.includes('Corpus Christi')) {
+                mapa.set(dtIso, nm);
+              }
+            }
+            for (const item of lista) {
+              if (item?.date && item?.name) {
+                mapa.set(String(item.date).slice(0, 10), String(item.name).trim());
+              }
+            }
+            const entry = { mapa, fonte: 'BrasilAPI' };
+            FERIADOS_BRASILAPI_CACHE.set(anoNum, entry);
+            try {
+              localStorage.setItem(storageKey, JSON.stringify(Array.from(mapa.entries())));
+            } catch (_) {}
+            return entry;
+          }
+        }
+      } catch (_) {}
+
+      const fallbackEntry = { mapa: obterFeriadosFallbackMapa(anoNum), fonte: 'Fallback Local' };
+      FERIADOS_BRASILAPI_CACHE.set(anoNum, fallbackEntry);
+      return fallbackEntry;
+    }
+
+    function obterFeriadosMapaSync(ano) {
+      const anoNum = Number(ano);
+      if (FERIADOS_BRASILAPI_CACHE.has(anoNum)) {
+        return FERIADOS_BRASILAPI_CACHE.get(anoNum);
+      }
+      return { mapa: obterFeriadosFallbackMapa(anoNum), fonte: 'Fallback Local' };
+    }
+
+    window.sincronizarFeriadosBrasilApi = async (forcar = false) => {
+      const baseIso = document.getElementById('calc-data-base')?.value || '';
+      const anoBase = baseIso ? Number(baseIso.slice(0, 4)) : new Date().getFullYear();
+      const anos = Array.from(new Set([anoBase, anoBase + 1]));
+      const statusEl = document.getElementById('calc-feriados-status');
+      const btn = document.getElementById('btn-sinc-feriados');
+
+      if (btn) btn.disabled = true;
+      if (statusEl) statusEl.textContent = `Consultando feriados nacionais oficiais (${anos.join(' e ')}) na BrasilAPI...`;
+
+      try {
+        const resultados = await Promise.all(anos.map(a => carregarFeriadosAnoBrasilApi(a, forcar)));
+        const fontes = Array.from(new Set(resultados.map(r => r.fonte))).join(' / ');
+        const total = resultados.reduce((acc, r) => acc + r.mapa.size, 0);
+        if (statusEl) {
+          statusEl.textContent = `✓ Feriados nacionais carregados via ${fontes} (${anos.join(' e ')} • ${total} datas).`;
+        }
+        if (forcar) showToast(`Feriados nacionais sincronizados (${fontes})!`);
+        if (document.getElementById('calc-data-base')?.value && document.getElementById('calc-dias')?.value) {
+          calcularPrazoProcessual();
+        }
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    };
+
+    function ehDiaUtil(dt, feriadosMapa) {
       const diaSemana = dt.getDay();
       if (diaSemana === 0 || diaSemana === 6) return false;
-      return !feriadosSet.has(toIsoLocal(dt));
+      return !feriadosMapa.has(toIsoLocal(dt));
     }
 
-    window.calcularPrazoProcessual = (diasOverride = null) => {
+    window.calcularPrazoProcessual = async (diasOverride = null) => {
       const baseIso = document.getElementById('calc-data-base')?.value || '';
       const qtdDias = diasOverride !== null ? Number(diasOverride) : Number(document.getElementById('calc-dias')?.value || 0);
       const contagem = document.getElementById('calc-contagem')?.value || 'uteis';
@@ -1822,6 +1926,13 @@
         return;
       }
 
+      // Garante que os feriados do ano base e do ano seguinte estejam carregados da BrasilAPI
+      const anoInicial = dataBase.getFullYear();
+      await Promise.all([
+        carregarFeriadosAnoBrasilApi(anoInicial, false),
+        carregarFeriadosAnoBrasilApi(anoInicial + 1, false)
+      ]);
+
       const extrasSet = new Set(
         extrasRaw
           .split(/[\n,;]+/)
@@ -1830,29 +1941,52 @@
       );
 
       const feriadosCache = new Map();
-      const getFeriados = (ano) => {
+      const fontesUsadas = new Set();
+      const getFeriadosMapa = (ano) => {
         if (!feriadosCache.has(ano)) {
-          feriadosCache.set(ano, new Set([...obterFeriadosIsoAno(ano), ...extrasSet]));
+          const entry = obterFeriadosMapaSync(ano);
+          fontesUsadas.add(entry.fonte);
+          const combinado = new Map(entry.mapa);
+          for (const dtEx of extrasSet) {
+            if (dtEx.startsWith(`${ano}-`)) {
+              combinado.set(dtEx, 'Feriado Local / Recesso Informado');
+            }
+          }
+          feriadosCache.set(ano, combinado);
         }
         return feriadosCache.get(ano);
       };
 
       const cursor = new Date(dataBase.getFullYear(), dataBase.getMonth(), dataBase.getDate());
+      const feriadosEncontrados = [];
       let restantes = qtdDias;
+
+      const registrarSeFeriado = (dt) => {
+        const iso = toIsoLocal(dt);
+        const mapa = getFeriadosMapa(dt.getFullYear());
+        if (mapa.has(iso)) {
+          feriadosEncontrados.push(`${formatDateBR(iso)} (${mapa.get(iso)})`);
+        }
+      };
 
       if (contagem === 'uteis') {
         while (restantes > 0) {
           cursor.setDate(cursor.getDate() + 1);
-          if (ehDiaUtil(cursor, getFeriados(cursor.getFullYear()))) {
+          const mapaAno = getFeriadosMapa(cursor.getFullYear());
+          if (ehDiaUtil(cursor, mapaAno)) {
             restantes--;
+          } else {
+            registrarSeFeriado(cursor);
           }
         }
-        while (!ehDiaUtil(cursor, getFeriados(cursor.getFullYear()))) {
+        while (!ehDiaUtil(cursor, getFeriadosMapa(cursor.getFullYear()))) {
+          registrarSeFeriado(cursor);
           cursor.setDate(cursor.getDate() + 1);
         }
       } else {
         cursor.setDate(cursor.getDate() + qtdDias);
-        while (!ehDiaUtil(cursor, getFeriados(cursor.getFullYear()))) {
+        while (!ehDiaUtil(cursor, getFeriadosMapa(cursor.getFullYear()))) {
+          registrarSeFeriado(cursor);
           cursor.setDate(cursor.getDate() + 1);
         }
       }
@@ -1861,9 +1995,14 @@
       const przDataInput = document.getElementById('prz-data');
       if (przDataInput) przDataInput.value = vencIso;
 
+      const fonteLabel = Array.from(fontesUsadas).join(' / ') || 'BrasilAPI';
+      const detalheFeriados = feriadosEncontrados.length
+        ? ` | Feriados considerados no período: ${Array.from(new Set(feriadosEncontrados)).join('; ')}.`
+        : '';
+
       if (resumoEl) {
         resumoEl.textContent =
-          `Vencimento sugerido: ${formatDateBR(vencIso)} (${qtdDias} ${qtdDias === 1 ? 'dia' : 'dias'} ${contagem === 'uteis' ? 'úteis' : 'corridos'}, prorrogado se cair em fim de semana/feriado). Confira feriados locais e regras do rito.`;
+          `Vencimento sugerido: ${formatDateBR(vencIso)} (${qtdDias} ${qtdDias === 1 ? 'dia' : 'dias'} ${contagem === 'uteis' ? 'úteis' : 'corridos'} • Base: ${fonteLabel})${detalheFeriados} Confira feriados municipais/estaduais e recesso forense.`;
       }
       return vencIso;
     };
@@ -6100,6 +6239,7 @@
 
     window.abrirNovoPrazo = (processoIdPreselecionado = '') => {
       openModal('modal-prazo');
+      sincronizarFeriadosBrasilApi(false);
       document.getElementById('form-prazo').reset();
       document.getElementById('prz-edit-id').value = '';
       document.getElementById('prz-tipo').value = 'Prazo Fatal';

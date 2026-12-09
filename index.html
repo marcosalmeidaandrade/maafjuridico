@@ -1461,10 +1461,10 @@
         <input type="hidden" id="minuta-proc-id" />
         <input type="hidden" id="minuta-edit-id" />
 
-        <div class="grid-3">
+        <div class="grid-2">
           <div>
             <label>Categoria da Peça *</label>
-            <select id="minuta-categoria">
+            <select id="minuta-categoria" onchange="aoAlterarCategoriaMinuta()">
               <option value="peticao">⚖️ Petição (Inicial, Contestação, Recurso)</option>
               <option value="procuracao_contrato">✍️ Procuração / Contrato / Declaração</option>
               <option value="manifestacao">📑 Manifestação / Requerimento</option>
@@ -1472,6 +1472,16 @@
               <option value="parecer">📘 Parecer / Resumo Jurídico</option>
             </select>
           </div>
+          <div>
+            <label>Modelo da Categoria (Preenchimento Automático)</label>
+            <div class="flex gap-1">
+              <select id="minuta-modelo-select" style="flex: 1;"></select>
+              <button type="button" class="btn-secondary btn-sm" onclick="aplicarModeloMinutaSelecionado()" title="Carregar modelo preenchido com dados do processo">📥 Aplicar Modelo</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2 mt-1">
           <div>
             <label>Título da Minuta / Peça *</label>
             <input type="text" id="minuta-titulo" placeholder="Ex: Petição Inicial - Indenização" required />
@@ -1515,6 +1525,7 @@
             <button type="button" class="btn-secondary btn-sm" onclick="imprimirMinutaPdf()">🖨️ Gerar PDF / Imprimir</button>
           </div>
           <div class="flex gap-1 flex-wrap">
+            <button type="button" class="btn-secondary btn-sm" onclick="salvarTextoComoModeloPeca()" title="Salvar este texto como modelo reutilizável nesta categoria">💾 Salvar como Modelo</button>
             <button type="submit" class="btn-primary btn-sm" id="btn-salvar-minuta">☁️ Salvar Minuta na Nuvem</button>
           </div>
         </div>
@@ -1724,7 +1735,8 @@
       logsCache: [],
       filtroAgenda: 'Pendente',
       filtroPeriodoAgenda: 'todos',
-      ordemAnexos: 'desc'
+      ordemAnexos: 'desc',
+      modelosPecas: []
     };
 
     // CALCULADORA AUTOMÁTICA DE PRAZOS PROCESSUAIS
@@ -3041,6 +3053,13 @@
         state.financeiro = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         renderFinanceiro();
         atualizarDashboard();
+      });
+
+      onSnapshot(collection(db, 'modelos_pecas'), (snap) => {
+        state.modelosPecas = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        if (typeof atualizarSelectModelosPeca === 'function') {
+          atualizarSelectModelosPeca();
+        }
       });
     }
 
@@ -4429,6 +4448,305 @@
     };
 
     // EDITOR INTEGRADO DE MINUTAS & PEÇAS DO PROCESSO (CLOUD FIRESTORE + IA + .DOCX / PDF)
+    const MODELOS_PADRAO_POR_CATEGORIA = {
+      peticao: [
+        {
+          id: 'padrao_pet_inicial',
+          titulo: 'Petição Inicial (Estrutura Completa)',
+          conteudo:
+            `EXCELENTÍSSIMO(A) SENHOR(A) DOUTOR(A) JUIZ(A) DE DIREITO DA {{VARA}}\n\n` +
+            `{{CLIENTE}}, {{QUALIFICACAO_CLIENTE}}, vem, respeitosamente, à presença de Vossa Excelência, por seu(sua) advogado(a) infra-assinado(a) ({{ADVOGADO}} - {{OAB}}), propor a presente\n\n` +
+            `AÇÃO {{ASSUNTO_UPPER}}\n\n` +
+            `em face de {{PARTE_CONTRARIA}}, pelos fatos e fundamentos jurídicos a seguir expostos:\n\n` +
+            `I - DOS FATOS\n` +
+            `[Descrever cronologicamente os fatos ocorridos e os documentos comprobatórios anexados.]\n\n` +
+            `II - DO DIREITO\n` +
+            `[Expor os fundamentos legais, contratuais e jurisprudenciais aplicáveis ao caso.]\n\n` +
+            `III - DOS PEDIDOS E REQUERIMENTOS\n` +
+            `Diante do exposto, requer a Vossa Excelência:\n` +
+            `a) A citação da parte ré para, querendo, apresentar contestação no prazo legal, sob pena de revelia;\n` +
+            `b) A total procedência dos pedidos para condenar a parte ré ao cumprimento da obrigação / pagamento pleiteado;\n` +
+            `c) A condenação da parte ré ao pagamento das custas processuais e honorários advocatícios sucumbenciais;\n` +
+            `d) A produção de todas as provas em direito admitidas, especialmente documental, testemunhal e depoimento pessoal.\n\n` +
+            `Dá-se à causa o valor de {{VALOR_CAUSA}}.\n\n` +
+            `Termos em que,\nPede deferimento.\n\n{{DATA_EXTENSO}}.\n\n________________________________________\n{{ADVOGADO}}\n{{OAB}}`
+        },
+        {
+          id: 'padrao_pet_contestacao',
+          titulo: 'Contestação (Preliminares e Mérito)',
+          conteudo:
+            `EXCELENTÍSSIMO(A) SENHOR(A) DOUTOR(A) JUIZ(A) DE DIREITO DA {{VARA}}\n\n` +
+            `Processo nº: {{CNJ}}\n` +
+            `Autor(a): {{AUTOR}}\n` +
+            `Réu(Ré): {{REU}}\n\n` +
+            `{{CLIENTE}}, já devidamente qualificado(a) nos autos do processo em epígrafe, vem, respeitosamente, à presença de Vossa Excelência, por seu(sua) advogado(a) infra-assinado(a), apresentar tempestivamente sua\n\n` +
+            `CONTESTAÇÃO\n\n` +
+            `pelas razões de fato e de direito a seguir aduzidas:\n\n` +
+            `I - DA SÍNTESE DA DEMANDA\n` +
+            `[Resumir brevemente os pedidos formulados na petição inicial.]\n\n` +
+            `II - DAS PRELIMINARES\n` +
+            `[Arguições preliminares cabíveis, nos termos do art. 337 do CPC, ou suprimir caso não existam.]\n\n` +
+            `III - DO MÉRITO\n` +
+            `[Impugnar especificamente os fatos e fundamentos alegados pela parte autora, nos termos do art. 341 do CPC.]\n\n` +
+            `IV - DOS REQUERIMENTOS FINAIS\n` +
+            `Ante o exposto, requer a Vossa Excelência o acolhimento das preliminares suscitadas e, no mérito, a total improcedência dos pedidos formulados na inicial, condenando-se a parte autora ao pagamento das custas processuais e honorários advocatícios.\n\n` +
+            `Protesta provar o alegado por todos os meios de prova em direito admitidos.\n\n` +
+            `Termos em que,\nPede deferimento.\n\n{{DATA_EXTENSO}}.\n\n________________________________________\n{{ADVOGADO}}\n{{OAB}}`
+        },
+        {
+          id: 'padrao_pet_recurso',
+          titulo: 'Recurso / Apelação (Folha de Rosto + Razões)',
+          conteudo:
+            `EXCELENTÍSSIMO(A) SENHOR(A) DOUTOR(A) JUIZ(A) DE DIREITO DA {{VARA}}\n\n` +
+            `Processo nº: {{CNJ}}\n` +
+            `Recorrente: {{CLIENTE}}\n` +
+            `Recorrido(a): {{PARTE_CONTRARIA}}\n\n` +
+            `{{CLIENTE}}, já qualificado(a) nos autos do processo em epígrafe, inconformado(a) com a r. sentença prolatada, vem, respeitosamente, à presença de Vossa Excelência, interpor o presente\n\n` +
+            `RECURSO DE APELAÇÃO / INOMINADO\n\n` +
+            `requerendo o seu regular recebimento e posterior remessa das razões anexas ao Egrégio Tribunal / Turma Recursal competente.\n\n` +
+            `Termos em que,\nPede deferimento.\n\n{{DATA_EXTENSO}}.\n\n________________________________________\n{{ADVOGADO}}\n{{OAB}}\n\n` +
+            `============================================================\n` +
+            `RAZÕES DO RECURSO\n` +
+            `Processo nº: {{CNJ}}\nRecorrente: {{CLIENTE}}\nRecorrido(a): {{PARTE_CONTRARIA}}\n\n` +
+            `EGRÉGIO TRIBUNAL / COLENDA TURMA,\nEMÉRITOS JULGADORES,\n\n` +
+            `I - DA TEMPESTIVIDADE E DO PREPARO\n` +
+            `[Demonstrar a tempestividade recursal e o recolhimento do preparo ou benefício da gratuidade de justiça.]\n\n` +
+            `II - DAS RAZÕES PARA REFORMA DA DECISÃO\n` +
+            `[Expor os fundamentos jurídicos pelos quais a sentença merece reforma.]\n\n` +
+            `III - DO PEDIDO RECURSAL\n` +
+            `Diante do exposto, requer o conhecimento e total provimento do presente recurso para reformar a r. sentença recorrida.\n\n` +
+            `{{DATA_EXTENSO}}.\n\n________________________________________\n{{ADVOGADO}}\n{{OAB}}`
+        }
+      ],
+      procuracao_contrato: [
+        {
+          id: 'padrao_proc_ad_judicia',
+          titulo: 'Procuração Ad Judicia et Extra',
+          conteudo:
+            `PROCURAÇÃO AD JUDICIA ET EXTRA\n\n` +
+            `OUTORGANTE: {{CLIENTE}}, {{QUALIFICACAO_CLIENTE}}.\n\n` +
+            `OUTORGADO(A): {{ADVOGADO}}, advogado(a) inscrito(a) na {{OAB}}.\n\n` +
+            `PODERES: Pelo presente instrumento particular de mandato, o(a) Outorgante nomeia e constitui seu(sua) bastante procurador(a) o(a) Outorgado(a), conferindo-lhe os poderes da cláusula "ad judicia et extra", para o foro em geral, em qualquer Juízo, Instância ou Tribunal, especialmente para atuar nos autos do processo nº {{CNJ}} ({{VARA}}), podendo propor ações, contestar, recorrer, acordar, transigir, desistir, firmar compromissos, receber e dar quitação, levantar alvarás judiciais ou RPV/precatórios, requerer justiça gratuita, substabelecer com ou sem reserva de poderes e praticar todos os demais atos necessários ao fiel cumprimento deste mandato.\n\n` +
+            `{{DATA_EXTENSO}}.\n\n________________________________________\n{{CLIENTE}}`
+        },
+        {
+          id: 'padrao_contrato_honorarios',
+          titulo: 'Contrato de Prestação de Serviços Advocatícios',
+          conteudo:
+            `CONTRATO DE PRESTAÇÃO DE SERVIÇOS ADVOCATÍCIOS\n\n` +
+            `CONTRATANTE: {{CLIENTE}}, {{QUALIFICACAO_CLIENTE}}.\n` +
+            `CONTRATADO(A): {{ADVOGADO}}, advogado(a) inscrito(a) na {{OAB}}.\n\n` +
+            `CLÁUSULA 1ª - DO OBJETO: O(A) CONTRATADO(A) obriga-se a prestar seus serviços profissionais na defesa dos interesses do(a) CONTRATANTE no processo/demanda {{CNJ}} ({{ASSUNTO}}), perante a {{VARA}}.\n\n` +
+            `CLÁUSULA 2ª - DOS HONORÁRIOS: Pelos serviços prestados, o(a) CONTRATANTE pagará ao(à) CONTRATADO(A) honorários advocatícios no valor/percentual de [INFORMAR VALOR FIXO E/OU PERCENTUAL DE ÊXITO], além dos honorários sucumbenciais pertencentes exclusivamente ao(à) advogado(a) nos termos do art. 23 da Lei nº 8.906/94.\n\n` +
+            `CLÁUSULA 3ª - DAS CUSTAS E DESPESAS: Todas as custas judiciais, taxas, emolumentos, perícias e despesas de deslocamento correrão por conta exclusiva do(a) CONTRATANTE.\n\n` +
+            `CLÁUSULA 4ª - DO FORO: Fica eleito o foro da Comarca de domicílio do escritório para dirimir quaisquer dúvidas oriundas deste contrato.\n\n` +
+            `E, por estarem justos e contratados, assinam o presente instrumento em 2 (duas) vias de igual teor.\n\n` +
+            `{{DATA_EXTENSO}}.\n\n________________________________________\nCONTRATANTE: {{CLIENTE}}\n\n________________________________________\nCONTRATADO(A): {{ADVOGADO}} ({{OAB}})`
+        },
+        {
+          id: 'padrao_decl_hipossuficiencia',
+          titulo: 'Declaração de Hipossuficiência (Justiça Gratuita)',
+          conteudo:
+            `DECLARAÇÃO DE HIPOSSUFICIÊNCIA ECONÔMICA\n\n` +
+            `Eu, {{CLIENTE}}, {{QUALIFICACAO_CLIENTE}}, DECLARO, para os devidos fins de direito e sob as penas da lei, nos termos do art. 5º, LXXIV, da Constituição Federal e dos arts. 98 e 99 do Código de Processo Civil, que não possuo condições financeiras de arcar com o pagamento das custas processuais, taxas judiciárias e honorários advocatícios sem prejuízo do meu próprio sustento e de minha família.\n\n` +
+            `Por ser expressão da verdade, firmo a presente declaração para que produza seus efeitos legais nos autos do processo nº {{CNJ}}.\n\n` +
+            `{{DATA_EXTENSO}}.\n\n________________________________________\n{{CLIENTE}}`
+        }
+      ],
+      manifestacao: [
+        {
+          id: 'padrao_manif_juntada',
+          titulo: 'Petição de Juntada de Documentos / Procuração',
+          conteudo:
+            `EXCELENTÍSSIMO(A) SENHOR(A) DOUTOR(A) JUIZ(A) DE DIREITO DA {{VARA}}\n\n` +
+            `Processo nº: {{CNJ}}\n` +
+            `Autor(a): {{AUTOR}}\n` +
+            `Réu(Ré): {{REU}}\n\n` +
+            `{{CLIENTE}}, já devidamente qualificado(a) nos autos do processo em epígrafe, vem, respeitosamente, à presença de Vossa Excelência, por seu(sua) advogado(a) infra-assinado(a), requerer a JUNTADA aos autos dos documentos anexos ([especificar documentos]), para que surtam seus jurídicos e legais efeitos.\n\n` +
+            `Termos em que,\nPede deferimento.\n\n{{DATA_EXTENSO}}.\n\n________________________________________\n{{ADVOGADO}}\n{{OAB}}`
+        },
+        {
+          id: 'padrao_manif_cumprimento',
+          titulo: 'Requerimento de Cumprimento de Sentença / Expedição de Alvará',
+          conteudo:
+            `EXCELENTÍSSIMO(A) SENHOR(A) DOUTOR(A) JUIZ(A) DE DIREITO DA {{VARA}}\n\n` +
+            `Processo nº: {{CNJ}}\n` +
+            `Exequente: {{CLIENTE}}\n` +
+            `Executado(a): {{PARTE_CONTRARIA}}\n\n` +
+            `{{CLIENTE}}, já qualificado(a) nos autos do processo em epígrafe, vem, respeitosamente, à presença de Vossa Excelência, por seu(sua) advogado(a) infra-assinado(a), requerer o prosseguimento do feito / expedição de alvará judicial em favor da parte credora e de seu patrono (com poderes expressos na procuração de fls. ___), conforme memória de cálculo atualizada anexa.\n\n` +
+            `Termos em que,\nPede deferimento.\n\n{{DATA_EXTENSO}}.\n\n________________________________________\n{{ADVOGADO}}\n{{OAB}}`
+        }
+      ],
+      notificacao: [
+        {
+          id: 'padrao_notif_extrajudicial',
+          titulo: 'Notificação Extrajudicial (Cobrança / Obrigação)',
+          conteudo:
+            `NOTIFICAÇÃO EXTRAJUDICIAL\n\n` +
+            `NOTIFICANTE: {{CLIENTE}}, {{QUALIFICACAO_CLIENTE}}.\n` +
+            `NOTIFICADO(A): {{PARTE_CONTRARIA}}.\n` +
+            `Referência: {{ASSUNTO}} (Processo/Ref.: {{CNJ}})\n\n` +
+            `Prezado(a) Senhor(a),\n\n` +
+            `Na qualidade de advogado(a) regularmente constituído(a) pelo(a) NOTIFICANTE acima qualificado(a), servimo-nos da presente NOTIFICAÇÃO EXTRAJUDICIAL para comunicar e constituir Vossa Senhoria em mora relativamente a [descrever a obrigação, contrato ou débito pendente].\n\n` +
+            `Fica Vossa Senhoria formalmente NOTIFICADO(A) para que, no prazo improrrogável de [05 / 10] dias úteis contados do recebimento desta, proceda à regularização / quitação integral da pendência, sob pena de imediata adoção das medidas judiciais cabíveis (Processo/Juízo: {{VARA}}), com acréscimo de multa, juros, correção monetária e honorários advocatícios.\n\n` +
+            `Atenciosamente,\n\n{{DATA_EXTENSO}}.\n\n________________________________________\n{{ADVOGADO}}\n{{OAB}}`
+        }
+      ],
+      parecer: [
+        {
+          id: 'padrao_parecer_juridico',
+          titulo: 'Parecer Jurídico / Análise de Viabilidade Processual',
+          conteudo:
+            `PARECER JURÍDICO\n\n` +
+            `Consulente / Cliente: {{CLIENTE}}\n` +
+            `Processo nº: {{CNJ}} ({{VARA}})\n` +
+            `Assunto: {{ASSUNTO}}\n` +
+            `Data: {{DATA_EXTENSO}}\n\n` +
+            `1. RELATÓRIO DA CONSULTA\n` +
+            `[Descrever o histórico do caso, documentos analisados e a dúvida jurídica submetida.]\n\n` +
+            `2. FUNDAMENTAÇÃO JURÍDICA E ANÁLISE DE RISCO\n` +
+            `[Analisar a legislação aplicável, entendimento dos tribunais e riscos processuais envolvidos.]\n\n` +
+            `3. CONCLUSÃO E RECOMENDAÇÃO PRÁTICA\n` +
+            `[Apresentar objetivamente a conclusão técnica e os próximos passos recomendados ao cliente.]\n\n` +
+            `É o parecer, salvo melhor juízo.\n\n________________________________________\n{{ADVOGADO}}\n{{OAB}}`
+        }
+      ]
+    };
+
+    function obterModelosPorCategoria(categoria) {
+      const cat = categoria || 'peticao';
+      const padroes = MODELOS_PADRAO_POR_CATEGORIA[cat] || [];
+      const personalizados = (state.modelosPecas || [])
+        .filter(m => m.categoria === cat)
+        .map(m => ({
+          id: m.id,
+          titulo: `⭐ ${m.titulo} (Modelo do Escritório)`,
+          conteudo: m.conteudo || '',
+          personalizado: true
+        }));
+      return [...personalizados, ...padroes];
+    }
+
+    window.atualizarSelectModelosPeca = () => {
+      const cat = document.getElementById('minuta-categoria')?.value || 'peticao';
+      const sel = document.getElementById('minuta-modelo-select');
+      if (!sel) return;
+      const lista = obterModelosPorCategoria(cat);
+      sel.innerHTML =
+        '<option value="">Selecione um modelo desta categoria...</option>' +
+        lista.map(m => `<option value="${m.id}">${m.titulo}</option>`).join('');
+    };
+
+    window.aoAlterarCategoriaMinuta = () => {
+      atualizarSelectModelosPeca();
+    };
+
+    function interpolarVariaveisModelo(texto, proc) {
+      const cli = proc ? state.clientes.find(c => c.id === proc.clienteId) : null;
+      const adv = proc ? state.advogados.find(a => a.id === proc.advogadoId) : null;
+
+      const clienteNome = proc?.clienteNome || cli?.nomeRazao || '[NOME DO CLIENTE]';
+      const qualifParts = [];
+      if (cli?.tipoPessoa === 'PJ') {
+        if (cli?.cpfCnpj) qualifParts.push(`pessoa jurídica inscrita no CNPJ sob o nº ${cli.cpfCnpj}`);
+      } else {
+        if (cli?.nacionalidade) qualifParts.push(cli.nacionalidade);
+        if (cli?.estadoCivil) qualifParts.push(cli.estadoCivil);
+        if (cli?.profissao) qualifParts.push(cli.profissao);
+        if (cli?.cpfCnpj) qualifParts.push(`inscrito(a) no CPF sob o nº ${cli.cpfCnpj}`);
+      }
+      if (cli?.endereco) qualifParts.push(`residente e domiciliado(a) em ${cli.endereco}`);
+      const qualificacaoCliente = qualifParts.length ? qualifParts.join(', ') : 'devidamente qualificado(a)';
+
+      const autor = proc?.autorNome || (proc?.polo === 'Autor' ? clienteNome : proc?.parteContraria) || '[AUTOR(A)]';
+      const reu = proc?.reuNome || (proc?.polo === 'Réu' ? clienteNome : proc?.parteContraria) || '[RÉU/RÉ]';
+      const advogadoNome = adv?.nome || proc?.advogadoNome || state.perfil.nome || '[ADVOGADO(A) RESPONSÁVEL]';
+      const advogadoOab = adv ? formatOabLabel(adv) : (proc?.advogadoOab || 'OAB/__ ______');
+      const dataExtenso = new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
+      const assunto = proc?.assuntoObjeto || proc?.area || 'Cível';
+
+      const mapa = {
+        '{{CNJ}}': proc?.numeroCnj || '0000000-00.0000.0.00.0000',
+        '{{VARA}}': (proc?.vara || '___ VARA CÍVEL DA COMARCA DE ___').toUpperCase(),
+        '{{AREA}}': proc?.area || 'Cível',
+        '{{ASSUNTO}}': assunto,
+        '{{ASSUNTO_UPPER}}': assunto.toUpperCase(),
+        '{{VALOR_CAUSA}}': formatBRL(proc?.valorCausa || 0),
+        '{{CLIENTE}}': clienteNome,
+        '{{QUALIFICACAO_CLIENTE}}': qualificacaoCliente,
+        '{{POLO}}': proc?.polo || 'Autor',
+        '{{PARTE_CONTRARIA}}': proc?.parteContraria || '[PARTE CONTRÁRIA]',
+        '{{AUTOR}}': autor,
+        '{{REU}}': reu,
+        '{{ADVOGADO}}': advogadoNome,
+        '{{OAB}}': advogadoOab,
+        '{{DATA_EXTENSO}}': dataExtenso
+      };
+
+      let resultado = String(texto || '');
+      for (const [chave, valor] of Object.entries(mapa)) {
+        resultado = resultado.split(chave).join(valor);
+      }
+      return resultado;
+    }
+
+    window.aplicarModeloMinutaSelecionado = () => {
+      const cat = document.getElementById('minuta-categoria')?.value || 'peticao';
+      const modeloId = document.getElementById('minuta-modelo-select')?.value || '';
+      if (!modeloId) {
+        showToast('Selecione um modelo na lista ao lado antes de aplicar.');
+        return;
+      }
+      const lista = obterModelosPorCategoria(cat);
+      const modelo = lista.find(m => m.id === modeloId);
+      if (!modelo) return;
+
+      const contEl = document.getElementById('minuta-conteudo');
+      const tituloEl = document.getElementById('minuta-titulo');
+      if (contEl && contEl.value.trim()) {
+        const ok = confirm('O editor já possui texto digitado. Deseja substituir pelo modelo selecionado?');
+        if (!ok) return;
+      }
+
+      const procId = document.getElementById('minuta-proc-id')?.value || '';
+      const proc = state.processos.find(x => x.id === procId);
+      const textoPreenchido = interpolarVariaveisModelo(modelo.conteudo, proc);
+
+      if (contEl) contEl.value = textoPreenchido;
+      if (tituloEl && !tituloEl.value.trim()) {
+        tituloEl.value = modelo.titulo.replace(/^⭐\s*/, '').replace(/\s*\(Modelo do Escritório\)$/, '');
+      }
+      atualizarContadorMinuta();
+      showToast('Modelo aplicado com dados do processo!');
+    };
+
+    window.salvarTextoComoModeloPeca = async () => {
+      const cat = document.getElementById('minuta-categoria')?.value || 'peticao';
+      const conteudo = (document.getElementById('minuta-conteudo')?.value || '').trim();
+      if (!conteudo) {
+        showToast('Digite ou edite o texto da peça antes de salvar como modelo.');
+        return;
+      }
+      const sugestaoTitulo = (document.getElementById('minuta-titulo')?.value || '').trim();
+      const nomeModelo = prompt('Informe o nome deste modelo para reutilizar nesta categoria:', sugestaoTitulo);
+      if (!nomeModelo || !nomeModelo.trim()) return;
+
+      try {
+        const ref = await gravarNoFirestore(
+          () => addDoc(collection(db, 'modelos_pecas'), {
+            categoria: cat,
+            titulo: nomeModelo.trim(),
+            conteudo,
+            criadoPor: state.perfil.nome || state.user?.email || 'Equipe',
+            criadoEm: serverTimestamp()
+          }),
+          'Falha ao salvar modelo personalizado no Firestore.'
+        );
+        await registrarLog('Novo Modelo Peça', 'Minutas', `${cat} • ${nomeModelo.trim()}`, ref.id);
+        showToast('Modelo salvo no catálogo da categoria!');
+      } catch (_) {}
+    };
+
     window.atualizarContadorMinuta = () => {
       const txt = (document.getElementById('minuta-conteudo')?.value || '').trim();
       const palavras = txt ? txt.split(/\s+/).length : 0;
@@ -4460,6 +4778,7 @@
       const statusEl = document.getElementById('ia-minuta-status');
       if (statusEl) statusEl.textContent = 'Salve a minuta na nuvem do processo e exporte em .docx (Word) ou PDF a qualquer momento.';
       novaMinutaLimpa();
+      atualizarSelectModelosPeca();
       renderListaMinutasProcesso(p.id);
       openModal('modal-minutas-processo');
     };
@@ -4595,6 +4914,7 @@
 
       document.getElementById('minuta-edit-id').value = m.id;
       document.getElementById('minuta-categoria').value = m.categoria || 'peticao';
+      atualizarSelectModelosPeca();
       document.getElementById('minuta-titulo').value = m.titulo || '';
       document.getElementById('minuta-versao').value = m.versao || 'v1';
       document.getElementById('minuta-conteudo').value = m.conteudo || '';

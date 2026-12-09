@@ -1627,6 +1627,15 @@
           </div>
         </div>
 
+        <div class="flex justify-between items-center mt-2 flex-wrap gap-1" style="border-top: 1px dashed var(--border); padding-top: 8px;">
+          <span class="text-xs text-muted">Atalho para consulta no portal web do CNJ:</span>
+          <div class="flex gap-1 flex-wrap">
+            <button type="button" class="btn-secondary btn-sm" onclick="copiarDadosAdvogadoDjen('oab')">📋 Copiar OAB</button>
+            <button type="button" class="btn-secondary btn-sm" onclick="copiarDadosAdvogadoDjen('nome')">📋 Copiar Nome</button>
+            <button type="button" class="btn-secondary btn-sm" onclick="copiarDadosAdvogadoDjen('completo')">📋 Copiar OAB/UF + Nome</button>
+          </div>
+        </div>
+
         <div class="text-xs text-muted mt-2" id="djen-status-busca">
           Dica: selecione um advogado cadastrado ou informe OAB + UF e o período desejado para listar as comunicações publicadas.
         </div>
@@ -2628,6 +2637,49 @@
       openModal('modal-djen');
     };
 
+    window.copiarDadosAdvogadoDjen = async (modo = 'completo') => {
+      const oab = (document.getElementById('djen-numero-oab')?.value || '').replace(/\D/g, '');
+      const uf = (document.getElementById('djen-uf-oab')?.value || '').trim().toUpperCase();
+      const nome = (document.getElementById('djen-nome-advogado')?.value || '').trim();
+
+      let textoCopiar = '';
+      if (modo === 'oab') {
+        if (!oab) {
+          showToast('Informe ou selecione um advogado com número de OAB primeiro.');
+          return;
+        }
+        textoCopiar = oab;
+      } else if (modo === 'nome') {
+        if (!nome) {
+          showToast('Informe ou selecione o nome do advogado primeiro.');
+          return;
+        }
+        textoCopiar = nome;
+      } else {
+        const oabLabel = oab ? `OAB/${uf || '--'} ${oab}` : '';
+        textoCopiar = [oabLabel, nome].filter(Boolean).join(' - ');
+        if (!textoCopiar) {
+          showToast('Selecione um advogado ou preencha OAB/Nome antes de copiar.');
+          return;
+        }
+      }
+
+      try {
+        await navigator.clipboard.writeText(textoCopiar);
+        showToast(`Copiado: ${textoCopiar}`);
+      } catch (_) {
+        const tmp = document.createElement('textarea');
+        tmp.value = textoCopiar;
+        tmp.style.position = 'fixed';
+        tmp.style.opacity = '0';
+        document.body.appendChild(tmp);
+        tmp.select();
+        document.execCommand('copy');
+        document.body.removeChild(tmp);
+        showToast(`Copiado: ${textoCopiar}`);
+      }
+    };
+
     window.aoSelecionarAdvogadoDjen = () => {
       const advId = document.getElementById('djen-advogado-select')?.value || '';
       const adv = (state.advogados || []).find(a => a.id === advId);
@@ -2653,27 +2705,6 @@
     }
 
     async function consultarDjenApi(payload) {
-      // 1ª tentativa: rota serverless /api/djen (evita bloqueios CORS)
-      try {
-        const resp = await fetch('/api/djen', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-        const data = await resp.json().catch(() => ({}));
-        if (resp.ok) {
-          return data;
-        }
-        if (resp.status !== 404 && resp.status !== 405) {
-          throw new Error(data.error || `Erro HTTP ${resp.status} ao consultar DJEN.`);
-        }
-      } catch (err) {
-        if (err.message && !err.message.includes('Failed to fetch')) {
-          throw err;
-        }
-      }
-
-      // 2ª tentativa (fallback direto no navegador caso /api/djen não esteja publicado ainda)
       const params = new URLSearchParams();
       params.set('pagina', '1');
       params.set('itensPorPagina', '20');
@@ -2685,13 +2716,57 @@
       if (payload.dataDisponibilizacaoInicio) params.set('dataDisponibilizacaoInicio', payload.dataDisponibilizacaoInicio);
       if (payload.dataDisponibilizacaoFim) params.set('dataDisponibilizacaoFim', payload.dataDisponibilizacaoFim);
 
-      const directResp = await fetch(`https://comunicaapi.pje.jus.br/api/v1/comunicacao?${params.toString()}`, {
-        headers: { 'Accept': 'application/json' }
-      });
-      if (!directResp.ok) {
-        throw new Error(`O Comunica PJe (CNJ) retornou status ${directResp.status}.`);
+      let tentouServidor = false;
+      // 1ª tentativa: rota serverless /api/djen
+      try {
+        const resp = await fetch('/api/djen', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (resp.ok && !data?._bloqueioDatacenter403) {
+          tentouServidor = true;
+          return data;
+        }
+        if (resp.status !== 404 && resp.status !== 405 && !data?._bloqueioDatacenter403) {
+          throw new Error(data.error || `Erro HTTP ${resp.status} ao consultar DJEN.`);
+        }
+        tentouServidor = true;
+      } catch (err) {
+        if (err.message && !err.message.includes('Failed to fetch')) {
+          throw err;
+        }
       }
-      return await directResp.json();
+
+      // 2ª tentativa: consulta direta no navegador
+      try {
+        const directResp = await fetch(`https://comunicaapi.pje.jus.br/api/v1/comunicacao?${params.toString()}`, {
+          headers: { 'Accept': 'application/json, text/plain, */*' }
+        });
+        if (directResp.ok) {
+          return await directResp.json();
+        }
+        if (directResp.status === 403) {
+          const err403 = new Error(
+            'O servidor do DJEN / Comunica PJe (CNJ) bloqueou o acesso automatizado (HTTP 403 — restrição de firewall/WAF do tribunal).'
+          );
+          err403.is403 = true;
+          throw err403;
+        }
+        throw new Error(`O Comunica PJe (CNJ) retornou status ${directResp.status}.`);
+      } catch (directErr) {
+        if (directErr.is403 || tentouServidor) {
+          const err403 = new Error(
+            directErr.is403
+              ? directErr.message
+              : 'O Comunica PJe (CNJ) retornou status 403 / bloqueou a requisição automatizada.'
+          );
+          err403.is403 = true;
+          throw err403;
+        }
+        throw directErr;
+      }
     }
 
     document.getElementById('form-consulta-djen')?.addEventListener('submit', async (e) => {
@@ -2789,7 +2864,25 @@
         }).join('');
       } catch (err) {
         if (statusEl) statusEl.textContent = `Falha na consulta DJEN: ${err.message}`;
-        if (listaEl) listaEl.innerHTML = `<p class="text-xs" style="color: var(--danger);">${err.message}</p>`;
+        if (listaEl) {
+          const ajuda403 = err.is403 || String(err.message || '').includes('403')
+            ? `<div class="card" style="padding: 12px; border-color: var(--warning); background: var(--surface-2);">
+                 <div class="text-xs font-bold mb-1" style="color: var(--warning);">⚠️ Restrição de acesso direto à API do DJEN / Comunica PJe (HTTP 403)</div>
+                 <p class="text-xs text-muted" style="line-height: 1.5;">
+                   O portal/API do CNJ (<code>comunicaapi.pje.jus.br</code>) frequentemente bloqueia requisições automatizadas via navegador ou servidor de nuvem (status 403).
+                   Você pode abrir o portal oficial do DJEN no navegador para consultar a publicação e, em seguida, colar o teor na <strong>Triagem de Publicação (DJe) com IA</strong> dentro de um novo prazo para calcular o vencimento automaticamente.
+                 </p>
+                 <div class="flex gap-1 mt-2 flex-wrap">
+                   <button type="button" class="btn-secondary btn-sm" onclick="copiarDadosAdvogadoDjen('completo')">📋 Copiar OAB/UF + Nome</button>
+                   <a href="https://comunica.pje.jus.br/" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">
+                     <button type="button" class="btn-secondary btn-sm">🌐 Abrir Portal Comunica PJe (CNJ)</button>
+                   </a>
+                   <button type="button" class="btn-primary btn-sm" onclick="closeModal('modal-djen'); abrirNovoPrazo();">✨ Abrir Novo Prazo & Triagem IA</button>
+                 </div>
+               </div>`
+            : `<p class="text-xs" style="color: var(--danger);">${err.message}</p>`;
+          listaEl.innerHTML = ajuda403;
+        }
         showToast(err.message || 'Erro ao consultar DJEN / Comunica PJe.');
       } finally {
         if (btn) btn.disabled = false;

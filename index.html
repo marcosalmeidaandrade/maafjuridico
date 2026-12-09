@@ -1185,6 +1185,17 @@
         <h3 id="andamento-titulo">Andamentos / Movimentações</h3>
         <button class="btn-secondary btn-sm" onclick="closeModal('modal-andamento')">✕</button>
       </div>
+      <div class="card mb-2" style="background: var(--surface-2); padding: 10px;">
+        <div class="flex justify-between items-center flex-wrap gap-1 mb-1">
+          <div>
+            <strong class="text-xs">🏛️ Buscar Últimas Movimentações no CNJ (DataJud)</strong>
+            <div class="text-xs text-muted" id="cnj-sync-ultima-data">Consulta direta à base pública via /api/datajud com importação rápida para os andamentos.</div>
+          </div>
+          <button type="button" class="btn-secondary btn-sm" id="btn-buscar-movs-cnj" onclick="buscarUltimasMovimentacoesCnj()">🔄 Buscar no CNJ</button>
+        </div>
+        <div id="cnj-movs-resultado" class="mt-2 hidden"></div>
+      </div>
+
       <form id="form-andamento" class="mb-3">
         <input type="hidden" id="andamento-proc-id" />
         <div class="mb-2">
@@ -4175,6 +4186,17 @@
       document.getElementById('andamento-titulo').textContent = `Movimentações • ${p.numeroCnj}`;
       const iaStatus = document.getElementById('ia-andamento-status');
       if (iaStatus) iaStatus.textContent = '';
+      const movBox = document.getElementById('cnj-movs-resultado');
+      if (movBox) {
+        movBox.classList.add('hidden');
+        movBox.innerHTML = '';
+      }
+      const ultimaEl = document.getElementById('cnj-sync-ultima-data');
+      if (ultimaEl) {
+        ultimaEl.textContent = p.ultimaConsultaDataJudEm
+          ? `Última leitura CNJ salva: ${p.ultimaConsultaDataJudEm} (${p.tribunalDataJud || 'DataJud'})`
+          : 'Consulta direta à base pública via /api/datajud com importação rápida para os andamentos.';
+      }
       atualizarContadorNotaInterna();
 
       const selectAdv = document.getElementById('andamento-advogado');
@@ -4198,6 +4220,205 @@
           ${a.notaInterna ? `<div class="text-xs text-muted" style="white-space: pre-wrap;">🔒 Interno: ${a.notaInterna}</div>` : ''}
         </div>
       `).join('') || '<p class="text-xs text-muted">Nenhuma movimentação registrada ainda.</p>';
+    };
+
+    window._movimentacoesCnjTemp = [];
+
+    function formatarDataMovimentoCnj(dataHora) {
+      if (!dataHora) return new Date().toLocaleDateString('pt-BR');
+      const iso = String(dataHora).slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+        return formatDateBR(iso);
+      }
+      return String(dataHora).slice(0, 16);
+    }
+
+    window.importarMovimentacaoCnj = async (indice) => {
+      const item = (window._movimentacoesCnjTemp || [])[indice];
+      const procId = document.getElementById('andamento-proc-id')?.value || '';
+      const p = state.processos.find(x => x.id === procId);
+      if (!item || !p) return;
+
+      const advId = document.getElementById('andamento-advogado')?.value || p.advogadoId || '';
+      const adv = state.advogados.find(a => a.id === advId) || state.advogados.find(a => a.id === p.advogadoId);
+      const advogadoNome = adv ? adv.nome : (p.advogadoNome || state.perfil.nome || 'Advogado');
+      const advOabFormatada = adv ? formatOabLabel(adv) : (p.advogadoOab || '');
+      const advogadoIdFinal = adv ? adv.id : (p.advogadoId || '');
+
+      const jaExiste = (p.andamentos || []).some(a =>
+        (a.notaInterna || '').includes(item.tituloOriginal) && a.data === item.dataFormatada
+      );
+      if (jaExiste) {
+        showToast('Essa movimentação do CNJ já consta no histórico do processo.');
+        return;
+      }
+
+      const novo = {
+        data: item.dataFormatada,
+        advogadoId: advogadoIdFinal,
+        advogadoNome,
+        advogadoOab: advOabFormatada,
+        descricaoCliente: item.tituloOriginal,
+        notaInterna: `Importado do DataJud (CNJ - ${item.tribunal}): ${item.tituloOriginal}${item.complementos ? '\nDetalhes: ' + item.complementos : ''}`,
+        autor: advogadoNome
+      };
+      const atualizados = [...(p.andamentos || []), novo];
+
+      try {
+        await gravarNoFirestore(
+          () => updateDoc(doc(db, 'processos', procId), { andamentos: atualizados }),
+          'Falha ao importar movimentação do CNJ no Firebase.'
+        );
+        await registrarLog('Importação CNJ', 'Movimentação', `${p.numeroCnj} • ${item.tituloOriginal}`, procId);
+        showToast('Movimentação importada para o histórico do processo!');
+        window.abrirAndamentos(procId);
+      } catch (_) {}
+    };
+
+    window.buscarUltimasMovimentacoesCnj = async () => {
+      const procId = document.getElementById('andamento-proc-id')?.value || '';
+      const p = state.processos.find(x => x.id === procId);
+      if (!p) return;
+
+      const digitos = (p.numeroCnj || '').replace(/\D/g, '');
+      if (digitos.length !== 20 || !validarNumeroCnj(digitos)) {
+        showToast('O número CNJ deste processo não é válido ou está incompleto.');
+        return;
+      }
+
+      const { alias, rotulo } = inferirEndpointDataJud(digitos);
+      const btn = document.getElementById('btn-buscar-movs-cnj');
+      const box = document.getElementById('cnj-movs-resultado');
+      const ultimaEl = document.getElementById('cnj-sync-ultima-data');
+
+      if (!alias) {
+        if (box) {
+          box.innerHTML = `<div class="text-xs text-muted">Tribunal/segmento (${rotulo}) não mapeado na consulta automática DataJud.</div>`;
+          box.classList.remove('hidden');
+        }
+        return;
+      }
+
+      const textoOriginalBtn = btn ? btn.innerHTML : '🔄 Buscar no CNJ';
+      let segundosRestantes = 60;
+      const controller = new AbortController();
+      let finalizado = false;
+
+      const atualizarContagem = () => {
+        if (btn) btn.textContent = `⏳ ${segundosRestantes}s`;
+        if (box) {
+          box.innerHTML = `<div class="text-xs text-muted">Consultando movimentações diretamente no CNJ (${alias})... Aguardando: ${segundosRestantes}s</div>`;
+          box.classList.remove('hidden');
+        }
+      };
+
+      if (btn) btn.disabled = true;
+      atualizarContagem();
+
+      const intervaloId = setInterval(() => {
+        if (finalizado) return;
+        segundosRestantes -= 1;
+        if (segundosRestantes <= 0) {
+          segundosRestantes = 0;
+          atualizarContagem();
+          clearInterval(intervaloId);
+          controller.abort();
+        } else {
+          atualizarContagem();
+        }
+      }, 1000);
+
+      try {
+        const resp = await fetch('/api/datajud', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ alias, numeroProcesso: digitos }),
+          signal: controller.signal
+        });
+
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          const msgApi = typeof data?.error === 'string'
+            ? data.error
+            : 'Não foi possível fazer a leitura por motivo de não retorno do CNJ.';
+          throw new Error(msgApi);
+        }
+
+        const hit = data?.hits?.hits?.[0]?._source;
+        if (!hit) {
+          if (box) {
+            box.innerHTML = `<div class="text-xs text-muted">Nenhum registro público encontrado no CNJ (${alias}) para este processo (pode estar em segredo de justiça ou ainda não indexado na base pública).</div>`;
+            box.classList.remove('hidden');
+          }
+          return;
+        }
+
+        const tribunal = hit.tribunal || alias.replace('api_publica_', '').toUpperCase();
+        const rawMovs = Array.isArray(hit.movimentos) ? hit.movimentos.slice(-8).reverse() : [];
+        window._movimentacoesCnjTemp = rawMovs.map(m => {
+          const comps = Array.isArray(m.complementosTabelados)
+            ? m.complementosTabelados.map(c => c.nome || c.descricao).filter(Boolean).join('; ')
+            : '';
+          return {
+            dataFormatada: formatarDataMovimentoCnj(m.dataHora),
+            tituloOriginal: m.nome || 'Movimentação processual',
+            complementos: comps,
+            tribunal
+          };
+        });
+
+        // Salva cache da última leitura CNJ no documento do processo
+        const agoraStr = new Date().toLocaleString('pt-BR');
+        try {
+          await gravarNoFirestore(
+            () => updateDoc(doc(db, 'processos', procId), {
+              ultimaConsultaDataJudEm: agoraStr,
+              tribunalDataJud: tribunal,
+              ultimosMovimentosCnj: window._movimentacoesCnjTemp.slice(0, 5)
+            }),
+            'Falha ao salvar resumo da leitura CNJ.'
+          );
+          if (ultimaEl) ultimaEl.textContent = `Última leitura CNJ salva: ${agoraStr} (${tribunal})`;
+        } catch (_) {}
+
+        if (box) {
+          if (!window._movimentacoesCnjTemp.length) {
+            box.innerHTML = `<div class="text-xs text-muted">Processo localizado no CNJ (${tribunal}), mas sem movimentações listadas no retorno público.</div>`;
+          } else {
+            box.innerHTML = window._movimentacoesCnjTemp.map((m, idx) => `
+              <div class="timeline-item" style="margin-bottom: 6px;">
+                <div class="flex justify-between items-center gap-2 flex-wrap">
+                  <div>
+                    <div class="text-xs text-muted">${m.dataFormatada} • ${m.tribunal}</div>
+                    <div class="text-xs font-bold">${m.tituloOriginal}</div>
+                    ${m.complementos ? `<div class="text-xs text-muted">${m.complementos}</div>` : ''}
+                  </div>
+                  <button type="button" class="btn-primary btn-sm" onclick="importarMovimentacaoCnj(${idx})">+ Importar</button>
+                </div>
+              </div>
+            `).join('');
+          }
+          box.classList.remove('hidden');
+        }
+        await registrarLog('Consulta Movimentações CNJ', 'Processo', `${p.numeroCnj} (${tribunal})`, procId);
+        showToast('Movimentações do CNJ carregadas!');
+      } catch (err) {
+        const msg = err?.name === 'AbortError'
+          ? 'Não foi possível fazer a leitura por motivo de não retorno do CNJ.'
+          : (err?.message || 'Não foi possível fazer a leitura por motivo de não retorno do CNJ.');
+        if (box) {
+          box.innerHTML = `<div class="text-xs" style="color: var(--danger);">${msg}</div>`;
+          box.classList.remove('hidden');
+        }
+        showToast(msg);
+      } finally {
+        finalizado = true;
+        clearInterval(intervaloId);
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = textoOriginalBtn;
+        }
+      }
     };
 
     document.getElementById('form-andamento').addEventListener('submit', async (e) => {

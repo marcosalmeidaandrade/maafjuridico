@@ -1524,6 +1524,40 @@
           <div class="text-xs text-muted mt-1" id="ia-minuta-status">Salve a minuta na nuvem do processo e exporte em .docx (Word) ou PDF a qualquer momento.</div>
         </div>
 
+        <!-- PESQUISA DE JURISPRUDÊNCIA & LEGISLAÇÃO (LEXML / STF / STJ / PLANALTO) -->
+        <div class="card mb-2" style="background: var(--surface-2); padding: 10px;">
+          <div class="flex justify-between items-center flex-wrap gap-1 mb-1">
+            <strong class="text-xs">📚 Pesquisa de Jurisprudência & Legislação (LexML / Bases Públicas)</strong>
+            <button type="button" class="btn-secondary btn-sm" onclick="preencherTermoPesquisaJuridicaDoProcesso()">🔄 Usar Assunto do Processo</button>
+          </div>
+          <div class="grid-3">
+            <div style="grid-column: span 2;">
+              <input type="text" id="minuta-pesquisa-juridica-termo" placeholder="Ex: dano moral negativação indevida, art. 927 Código Civil, horas extras..." />
+            </div>
+            <div>
+              <select id="minuta-pesquisa-juridica-tipo">
+                <option value="todos">Todos (Jurisprudência + Legislação)</option>
+                <option value="jurisprudencia">Somente Jurisprudência</option>
+                <option value="legislacao">Somente Legislação / Normas</option>
+              </select>
+            </div>
+          </div>
+          <div class="flex gap-1 mt-2 flex-wrap">
+            <button type="button" class="btn-secondary btn-sm" onclick="abrirPesquisaJuridicaExterna('lexml')">🏛️ LexML Brasil (Senado/CNJ)</button>
+            <button type="button" class="btn-secondary btn-sm" onclick="abrirPesquisaJuridicaExterna('stj')">⚖️ STJ Jurisprudência</button>
+            <button type="button" class="btn-secondary btn-sm" onclick="abrirPesquisaJuridicaExterna('stf')">⚖️ STF Jurisprudência</button>
+            <button type="button" class="btn-secondary btn-sm" onclick="abrirPesquisaJuridicaExterna('planalto')">📜 Legislação Planalto</button>
+            <button type="button" class="btn-secondary btn-sm" onclick="abrirPesquisaJuridicaExterna('jusbrasil')">🔎 Pesquisa Ampla (Google/Jus)</button>
+          </div>
+          <div class="mt-2 pt-2" style="border-top: 1px dashed var(--border);">
+            <div class="flex justify-between items-center flex-wrap gap-1 mb-1">
+              <span class="text-xs text-muted">Cole abaixo a ementa, súmula ou artigo encontrado para formatar como citação na peça:</span>
+              <button type="button" class="btn-primary btn-sm" onclick="inserirCitacaoJuridicaNaMinuta()">📌 Inserir Citação Formatada na Minuta</button>
+            </div>
+            <textarea id="minuta-citacao-trecho" rows="2" placeholder="Cole aqui a ementa do acórdão, súmula ou dispositivo legal copiado do LexML / STJ / STF / Planalto..."></textarea>
+          </div>
+        </div>
+
         <div>
           <div class="flex justify-between items-center mb-1">
             <label style="margin-bottom: 0;">Conteúdo da Peça / Minuta *</label>
@@ -5731,8 +5765,107 @@
       if (statusEl) statusEl.textContent = 'Salve a minuta na nuvem do processo e exporte em .docx (Word) ou PDF a qualquer momento.';
       novaMinutaLimpa();
       atualizarSelectModelosPeca();
+      preencherTermoPesquisaJuridicaDoProcesso(true);
       renderListaMinutasProcesso(p.id);
       openModal('modal-minutas-processo');
+    };
+
+    // PESQUISA DE JURISPRUDÊNCIA & LEGISLAÇÃO (LEXML / STJ / STF / PLANALTO) NO EDITOR DE MINUTAS
+    window.preencherTermoPesquisaJuridicaDoProcesso = (silencioso = false) => {
+      const procId = document.getElementById('minuta-proc-id')?.value || '';
+      const p = state.processos.find(x => x.id === procId);
+      const inputTermo = document.getElementById('minuta-pesquisa-juridica-termo');
+      const tituloMinuta = (document.getElementById('minuta-titulo')?.value || '').trim();
+      if (!inputTermo) return;
+
+      const baseTermo = p
+        ? [p.assuntoObjeto, p.area].filter(Boolean).join(' ')
+        : tituloMinuta;
+
+      if (baseTermo) {
+        inputTermo.value = baseTermo.trim();
+        if (!silencioso) showToast('Termo preenchido com o assunto/área do processo!');
+      } else if (!silencioso) {
+        showToast('Digite os termos jurídicos desejados no campo de pesquisa.');
+      }
+    };
+
+    window.abrirPesquisaJuridicaExterna = (fonte) => {
+      const termoEl = document.getElementById('minuta-pesquisa-juridica-termo');
+      const tipo = document.getElementById('minuta-pesquisa-juridica-tipo')?.value || 'todos';
+      let termo = (termoEl?.value || '').trim();
+
+      if (!termo) {
+        const procId = document.getElementById('minuta-proc-id')?.value || '';
+        const p = state.processos.find(x => x.id === procId);
+        termo = (p?.assuntoObjeto || p?.area || '').trim();
+        if (termo && termoEl) termoEl.value = termo;
+      }
+
+      if (!termo) {
+        showToast('Informe um tema, artigo de lei ou palavra-chave para pesquisar.');
+        termoEl?.focus();
+        return;
+      }
+
+      const q = encodeURIComponent(termo);
+      let url = '';
+
+      if (fonte === 'lexml') {
+        const filtroTipo = tipo === 'jurisprudencia'
+          ? '&f1-tipoDocumento=Jurisprud%C3%AAncia'
+          : tipo === 'legislacao'
+            ? '&f1-tipoDocumento=Legisla%C3%A7%C3%A3o'
+            : '';
+        url = `https://www.lexml.gov.br/busca/search?keyword=${q}${filtroTipo}`;
+      } else if (fonte === 'stj') {
+        url = `https://scon.stj.jus.br/SCON/pesquisar.jsp?b=ACOR&livre=${q}&O=JT`;
+      } else if (fonte === 'stf') {
+        url = `https://jurisprudencia.stf.jus.br/pages/search?base=acordaos&pesquisa_inteiro_teor=false&sinonimo=true&plural=true&radicais=false&buscaExata=true&page=1&pageSize=10&queryString=${q}`;
+      } else if (fonte === 'planalto') {
+        url = `https://www.google.com/search?q=${encodeURIComponent(`site:planalto.gov.br ${termo}`)}`;
+      } else {
+        const escopo = tipo === 'legislacao'
+          ? 'site:planalto.gov.br OR site:lexml.gov.br'
+          : 'site:jusbrasil.com.br OR site:stj.jus.br OR site:stf.jus.br OR site:lexml.gov.br';
+        url = `https://www.google.com/search?q=${encodeURIComponent(`${termo} (${escopo})`)}`;
+      }
+
+      window.open(url, '_blank', 'noopener,noreferrer');
+    };
+
+    window.inserirCitacaoJuridicaNaMinuta = () => {
+      const trechoEl = document.getElementById('minuta-citacao-trecho');
+      const contEl = document.getElementById('minuta-conteudo');
+      const trecho = (trechoEl?.value || '').trim();
+
+      if (!trecho) {
+        showToast('Cole a ementa, súmula ou dispositivo legal antes de inserir na minuta.');
+        trechoEl?.focus();
+        return;
+      }
+      if (!contEl) return;
+
+      const linhasFormatadas = trecho
+        .split(/\r?\n/)
+        .map(l => l.trim())
+        .filter(Boolean)
+        .map(l => `        "${l}"`)
+        .join('\n');
+
+      const blocoCitacao = `\n\n${linhasFormatadas}\n\n`;
+      const pos = contEl.selectionStart;
+      if (typeof pos === 'number' && pos >= 0) {
+        const antes = contEl.value.slice(0, pos);
+        const depois = contEl.value.slice(pos);
+        contEl.value = antes + blocoCitacao + depois;
+      } else {
+        contEl.value = (contEl.value + blocoCitacao).trimStart();
+      }
+
+      if (trechoEl) trechoEl.value = '';
+      atualizarContadorMinuta();
+      showToast('Citação jurídica inserida na minuta!');
     };
 
     window.inserirCabecalhoProcessoNaMinuta = () => {

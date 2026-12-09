@@ -275,6 +275,65 @@
     .farol-card { padding: 12px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface); }
     .farol-num { font-size: 1.55rem; font-weight: 800; margin: 4px 0; }
 
+    /* KANBAN JURÍDICO & PRODUTIVIDADE */
+    .kanban-board {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(235px, 1fr));
+      gap: 12px;
+      overflow-x: auto;
+      padding-bottom: 10px;
+      align-items: start;
+    }
+    .kanban-col {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      min-height: 260px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .kanban-col-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+    .kanban-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .kanban-card.gargalo-alerta {
+      border-left: 4px solid var(--warning);
+    }
+    .kanban-card.gargalo-critico {
+      border-left: 4px solid var(--danger);
+    }
+    .checklist-item-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface-2);
+    }
+    .checklist-item-row.concluido span {
+      text-decoration: line-through;
+      opacity: 0.65;
+    }
+
     /* MODAL */
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65); z-index: 100;
@@ -470,22 +529,40 @@
       <!-- 2. PROCESSOS -->
       <section id="view-processos" class="view-section hidden">
         <div class="flex items-center justify-between mb-2 flex-wrap gap-1">
-          <h2 style="font-size: 1.1rem;">Gestão de Processos</h2>
-          <button class="btn-primary btn-sm" onclick="abrirNovoProcesso()">+ Novo Processo</button>
-        </div>
-        <div class="grid-2 mb-2">
           <div>
-            <input type="text" id="busca-processo" placeholder="Buscar por nº CNJ, cliente, advogado, área ou parte contrária..." oninput="renderProcessos()" />
+            <h2 style="font-size: 1.1rem;">Gestão de Processos & Fluxo Kanban</h2>
+            <div class="text-xs text-muted">Acompanhe processos em lista ou quadro Kanban por etapa operacional, checklist de documentos e alertas de tempo parado.</div>
+          </div>
+          <div class="flex gap-1 flex-wrap">
+            <button type="button" class="btn-primary btn-sm" id="btn-modo-proc-lista" onclick="alternarModoVisualizacaoProcessos('lista')">📋 Lista</button>
+            <button type="button" class="btn-secondary btn-sm" id="btn-modo-proc-kanban" onclick="alternarModoVisualizacaoProcessos('kanban')">🗂️ Quadro Kanban</button>
+            <button type="button" class="btn-primary btn-sm" onclick="abrirNovoProcesso()">+ Novo Processo</button>
+          </div>
+        </div>
+
+        <div class="grid-3 mb-2">
+          <div>
+            <input type="text" id="busca-processo" placeholder="Buscar por nº CNJ, cliente, advogado, área..." oninput="renderProcessos()" />
           </div>
           <div>
             <select id="filtro-status-processo" onchange="renderProcessos()">
               <option value="todos">Todos os processos (Ativos e Inativos)</option>
-              <option value="ativo">Apenas ativos</option>
+              <option value="ativo" selected>Apenas ativos</option>
               <option value="inativo">Apenas inativos</option>
             </select>
           </div>
+          <div>
+            <select id="filtro-gargalo-processo" onchange="renderProcessos()">
+              <option value="todos">⏱️ Tempo parado: Todos</option>
+              <option value="15">⚠️ Parados há 15+ dias (Atenção)</option>
+              <option value="30">🚨 Parados há 30+ dias (Gargalo Crítico)</option>
+            </select>
+          </div>
         </div>
+
+        <div id="resumo-gargalos-processos" class="text-xs text-muted mb-2"></div>
         <div id="lista-processos" class="flex" style="flex-direction: column; gap: 10px;"></div>
+        <div id="kanban-processos-container" class="kanban-board hidden"></div>
       </section>
 
       <!-- 3. CLIENTES (CRM JURÍDICO) -->
@@ -1088,7 +1165,7 @@
             </select>
           </div>
           <div>
-            <label>Status</label>
+            <label>Status Judicial</label>
             <select id="proc-status">
               <option>Em andamento</option>
               <option>Aguardando Julgamento</option>
@@ -1096,6 +1173,24 @@
               <option>Cumprimento de Sentença</option>
               <option>Arquivado</option>
             </select>
+          </div>
+        </div>
+        <div class="grid-2 mt-1">
+          <div>
+            <label>Etapa Operacional (Quadro Kanban)</label>
+            <select id="proc-etapa-kanban">
+              <option value="aguardando_docs">1. Aguardando Documentos do Cliente</option>
+              <option value="elaboracao_peca">2. Em Elaboração de Peça</option>
+              <option value="revisao_socio">3. Revisão do Sócio / Conferência</option>
+              <option value="pronto_protocolo">4. Pronto para Protocolo</option>
+              <option value="protocolado_andamento">5. Protocolado / Acompanhamento</option>
+            </select>
+          </div>
+          <div class="flex items-center" style="padding-top: 18px;">
+            <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 0; cursor: pointer;">
+              <input type="checkbox" id="proc-gerar-checklist-auto" checked style="width: auto;" />
+              <span class="text-xs">Gerar checklist padrão de documentos/conferência da área</span>
+            </label>
           </div>
         </div>
         <div class="grid-2 mt-1">
@@ -1456,6 +1551,12 @@
             <input type="text" id="prz-obs" placeholder="Ex: Levar documentos originais, guia recolhida..." />
           </div>
         </div>
+        <div class="mt-1">
+          <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 0; cursor: pointer;">
+            <input type="checkbox" id="prz-gerar-checklist-audiencia" checked style="width: auto;" />
+            <span class="text-xs">Se for <strong>Audiência</strong> vinculada a um processo, adicionar automaticamente checklist de preparação (testemunhas, cliente, documentos)</span>
+          </label>
+        </div>
         <div class="flex justify-between mt-3">
           <button type="button" class="btn-secondary" onclick="closeModal('modal-prazo')">Cancelar</button>
           <button type="submit" class="btn-primary" id="btn-salvar-prazo">Salvar na Agenda</button>
@@ -1750,6 +1851,41 @@
       </form>
 
       <div id="djen-resultados-lista" class="flex" style="flex-direction: column; gap: 10px; max-height: 54vh; overflow-y: auto;"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: CHECKLIST & SUBTAREFAS DO PROCESSO -->
+  <div id="modal-checklist-processo" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width: 680px;">
+      <div class="flex justify-between items-center mb-2 flex-wrap gap-1">
+        <div>
+          <h3 id="checklist-proc-titulo">Checklist & Subtarefas do Processo</h3>
+          <div class="text-xs text-muted" id="checklist-proc-subtitulo">Conferência operacional de documentos, custas e providências.</div>
+        </div>
+        <button type="button" class="btn-secondary btn-sm" onclick="closeModal('modal-checklist-processo')">✕</button>
+      </div>
+
+      <input type="hidden" id="checklist-proc-id" />
+
+      <div class="card mb-2" style="background: var(--surface-2); padding: 10px;">
+        <div class="flex justify-between items-center flex-wrap gap-1 mb-1">
+          <span class="text-xs font-bold" id="checklist-progresso-texto">0 de 0 concluídos (0%)</span>
+          <div class="flex gap-1 flex-wrap">
+            <button type="button" class="btn-secondary btn-sm" onclick="aplicarTemplateChecklistProcesso('acao')">+ Padrão da Área</button>
+            <button type="button" class="btn-secondary btn-sm" onclick="aplicarTemplateChecklistProcesso('audiencia')">+ Kit Audiência</button>
+          </div>
+        </div>
+        <div style="width: 100%; height: 8px; background: var(--border); border-radius: 99px; overflow: hidden;">
+          <div id="checklist-progresso-barra" style="width: 0%; height: 100%; background: var(--success); transition: width 0.2s;"></div>
+        </div>
+      </div>
+
+      <form id="form-adicionar-item-checklist" class="flex gap-1 mb-2">
+        <input type="text" id="checklist-novo-item-texto" placeholder="Adicionar nova subtarefa ou documento (Ex: Juntar comprovante de residência)..." style="flex: 1;" required />
+        <button type="submit" class="btn-primary btn-sm">+ Adicionar</button>
+      </form>
+
+      <div id="lista-itens-checklist-processo" class="flex" style="flex-direction: column; gap: 6px; max-height: 48vh; overflow-y: auto;"></div>
     </div>
   </div>
 
@@ -4912,6 +5048,12 @@
       document.getElementById('proc-area').value = p.area || 'Cível';
       document.getElementById('proc-polo').value = p.polo || 'Autor';
       document.getElementById('proc-status').value = p.status || 'Em andamento';
+      if (document.getElementById('proc-etapa-kanban')) {
+        document.getElementById('proc-etapa-kanban').value = p.etapaKanban || 'protocolado_andamento';
+      }
+      if (document.getElementById('proc-gerar-checklist-auto')) {
+        document.getElementById('proc-gerar-checklist-auto').checked = false;
+      }
       document.getElementById('proc-vara').value = p.vara || '';
       if (document.getElementById('proc-assunto')) document.getElementById('proc-assunto').value = p.assuntoObjeto || '';
       if (document.getElementById('proc-autor-nome')) document.getElementById('proc-autor-nome').value = p.autorNome || '';
@@ -5024,6 +5166,7 @@
         area: document.getElementById('proc-area').value,
         polo: document.getElementById('proc-polo').value,
         status: document.getElementById('proc-status').value,
+        etapaKanban: document.getElementById('proc-etapa-kanban')?.value || anterior?.etapaKanban || 'aguardando_docs',
         vara: document.getElementById('proc-vara').value.trim(),
         assuntoObjeto: (document.getElementById('proc-assunto')?.value || '').trim(),
         autorNome: (document.getElementById('proc-autor-nome')?.value || '').trim(),
@@ -5046,8 +5189,10 @@
           await registrarLog('Edição', 'Processo', `${payload.numeroCnj} — ${resumoDiff}`, editId);
           showToast('Processo atualizado no Firebase!');
         } else {
+          const gerarChk = document.getElementById('proc-gerar-checklist-auto')?.checked !== false;
+          const checklistInicial = gerarChk ? gerarChecklistPadraoArea(payload.area) : [];
           const ref = await gravarNoFirestore(
-            () => addDoc(collection(db, 'processos'), { ...payload, andamentos: [], anexos: [], criadoEm: serverTimestamp() }),
+            () => addDoc(collection(db, 'processos'), { ...payload, checklist: checklistInicial, andamentos: [], anexos: [], criadoEm: serverTimestamp() }),
             'Falha ao cadastrar processo no Firebase.'
           );
           await registrarLog('Cadastro', 'Processo', `${payload.numeroCnj} • Advogado: ${advogadoNome} (${advogadoOab})`, ref.id);
@@ -6732,13 +6877,306 @@
       } catch (_) {}
     });
 
+    const ETAPAS_KANBAN_PROCESSO = [
+      { id: 'aguardando_docs', titulo: '1. Aguardando Docs', cor: '#d97706' },
+      { id: 'elaboracao_peca', titulo: '2. Elaboração de Peça', cor: '#2563eb' },
+      { id: 'revisao_socio', titulo: '3. Revisão do Sócio', cor: '#7c3aed' },
+      { id: 'pronto_protocolo', titulo: '4. Pronto p/ Protocolo', cor: '#0891b2' },
+      { id: 'protocolado_andamento', titulo: '5. Protocolado / Fluxo', cor: '#16a34a' }
+    ];
+
+    const TEMPLATES_CHECKLIST_JURIDICO = {
+      geral: [
+        'Procuração Ad Judicia assinada pelo cliente',
+        'Documentos pessoais (RG/CPF ou Contrato Social) e comprovante de residência',
+        'Declaração de hipossuficiência ou guia de custas iniciais recolhida',
+        'Provas documentais e prints organizados por ordem cronológica',
+        'Conferência de qualificação das partes e valor da causa'
+      ],
+      Trabalhista: [
+        'Procuração e Declaração de Hipossuficiência assinadas',
+        'CTPS (física ou digital), TRCT e extrato analítico do FGTS',
+        'Contracheques / holerites e cartões de ponto',
+        'Cálculo preliminar das verbas rescisórias e reflexos',
+        'Relação de testemunhas com contato e endereço'
+      ],
+      Previdenciário: [
+        'Procuração, Termo de Representação INSS e Declaração de Hipossuficiência',
+        'Senha Meu INSS / CNIS atualizado e Carta de Concessão ou Indeferimento',
+        'Laudos médicos, exames, receitas e atestados recentes (com CID e data)',
+        'PPP / LTCAT (se aposentadoria especial) ou provas rurais',
+        'Cálculo de tempo de contribuição e valor da causa (teto JEF)'
+      ],
+      'Família': [
+        'Procuração com poderes específicos e Declaração de Hipossuficiência',
+        'Certidão de casamento / nascimento atualizada',
+        'Comprovante de rendimentos / despesas do alimentando ou partilha',
+        'Dados bancários para pensão alimentícia',
+        'Avaliação sobre pedido liminar de alimentos/guarda'
+      ],
+      Consumidor: [
+        'Procuração e Declaração de Hipossuficiência assinadas',
+        'Contrato, fatura, nota fiscal ou comprovante da contratação',
+        'Protocolos de atendimento / Reclame Aqui / Procon',
+        'Print de negativação (SPC/Serasa) ou cobrança indevida',
+        'Planilha simples de repetição de indébito / danos'
+      ],
+      audiencia: [
+        'Confirmar presença do cliente com 48h de antecedência (WhatsApp)',
+        'Confirmar intimação / comparecimento das testemunhas arroladas',
+        'Revisar proposta de acordo / alçada mínima autorizada pelo cliente',
+        'Separar documentos originais e link/sala da audiência',
+        'Elaborar roteiro de perguntas e pontos controvertidos'
+      ]
+    };
+
+    function gerarChecklistPadraoArea(area) {
+      const listaBase = TEMPLATES_CHECKLIST_JURIDICO[area] || TEMPLATES_CHECKLIST_JURIDICO.geral;
+      return listaBase.map((texto, idx) => ({
+        id: `chk_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+        texto,
+        concluido: false,
+        criadoEmIso: toIsoLocal(new Date())
+      }));
+    }
+
+    function parseDataMovimentacaoIso(dataStr) {
+      const s = String(dataStr || '').trim();
+      if (!s) return null;
+      if (/^\d{4}-\d{2}-\d{2}/.test(s)) return parseIsoLocal(s.slice(0, 10));
+      if (/^\d{2}\/\d{2}\/\d{4}/.test(s)) {
+        const [d, m, y] = s.slice(0, 10).split('/').map(Number);
+        return new Date(y, m - 1, d);
+      }
+      return null;
+    }
+
+    function calcularDiasParadoProcesso(p) {
+      if (p.ativo === false || p.status === 'Arquivado') {
+        return { dias: 0, nivel: 'ok', label: '' };
+      }
+
+      const datasRef = [];
+      if (Array.isArray(p.andamentos)) {
+        p.andamentos.forEach(a => {
+          const dt = parseDataMovimentacaoIso(a.data);
+          if (dt) datasRef.push(dt);
+        });
+      }
+      if (p.atualizadoEm?.toDate) datasRef.push(p.atualizadoEm.toDate());
+      else if (p.criadoEm?.toDate) datasRef.push(p.criadoEm.toDate());
+
+      if (!datasRef.length) {
+        return { dias: 0, nivel: 'ok', label: '' };
+      }
+
+      const maisRecente = new Date(Math.max(...datasRef.map(d => d.getTime())));
+      const hoje = new Date();
+      const hojeZero = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+      const refZero = new Date(maisRecente.getFullYear(), maisRecente.getMonth(), maisRecente.getDate());
+      const dias = Math.max(0, Math.floor((hojeZero - refZero) / 86400000));
+
+      if (dias >= 30) {
+        return { dias, nivel: 'critico', label: `🚨 Parado há ${dias} dias` };
+      }
+      if (dias >= 15) {
+        return { dias, nivel: 'alerta', label: `⚠️ Parado há ${dias} dias` };
+      }
+      return { dias, nivel: 'ok', label: dias > 0 ? `Movimentado há ${dias}d` : 'Movimentado hoje' };
+    }
+
+    window._modoVisualizacaoProcessos = 'lista';
+    window.alternarModoVisualizacaoProcessos = (modo) => {
+      window._modoVisualizacaoProcessos = modo === 'kanban' ? 'kanban' : 'lista';
+      const listaEl = document.getElementById('lista-processos');
+      const kanbanEl = document.getElementById('kanban-processos-container');
+      const btnLista = document.getElementById('btn-modo-proc-lista');
+      const btnKanban = document.getElementById('btn-modo-proc-kanban');
+
+      if (window._modoVisualizacaoProcessos === 'kanban') {
+        listaEl?.classList.add('hidden');
+        kanbanEl?.classList.remove('hidden');
+        if (btnKanban) btnKanban.className = 'btn-primary btn-sm';
+        if (btnLista) btnLista.className = 'btn-secondary btn-sm';
+      } else {
+        kanbanEl?.classList.add('hidden');
+        listaEl?.classList.remove('hidden');
+        if (btnLista) btnLista.className = 'btn-primary btn-sm';
+        if (btnKanban) btnKanban.className = 'btn-secondary btn-sm';
+      }
+      renderProcessos();
+    };
+
+    window.moverProcessoEtapaKanban = async (procId, novaEtapa) => {
+      const p = state.processos.find(x => x.id === procId);
+      if (!p) return;
+      const etapaObj = ETAPAS_KANBAN_PROCESSO.find(e => e.id === novaEtapa);
+      try {
+        await gravarNoFirestore(
+          () => updateDoc(doc(db, 'processos', procId), {
+            etapaKanban: novaEtapa,
+            atualizadoEm: serverTimestamp()
+          }),
+          'Falha ao mover etapa operacional do processo.'
+        );
+        await registrarLog('Fluxo Kanban', 'Processo', `${p.numeroCnj} -> ${etapaObj ? etapaObj.titulo : novaEtapa}`, procId);
+        showToast(`Etapa atualizada: ${etapaObj ? etapaObj.titulo : novaEtapa}`);
+      } catch (_) {}
+    };
+
+    window.abrirChecklistProcesso = (procId) => {
+      const p = state.processos.find(x => x.id === procId);
+      if (!p) return;
+      document.getElementById('checklist-proc-id').value = p.id;
+      document.getElementById('checklist-proc-titulo').textContent = `Checklist • ${p.numeroCnj}`;
+      document.getElementById('checklist-proc-subtitulo').textContent = `${p.clienteNome} • Área: ${p.area || 'Geral'}`;
+      renderItensChecklistModal(p);
+      openModal('modal-checklist-processo');
+    };
+
+    function renderItensChecklistModal(p) {
+      const itens = Array.isArray(p.checklist) ? p.checklist : [];
+      const concluidos = itens.filter(i => i.concluido).length;
+      const pct = itens.length ? Math.round((concluidos / itens.length) * 100) : 0;
+
+      const progTxt = document.getElementById('checklist-progresso-texto');
+      const progBar = document.getElementById('checklist-progresso-barra');
+      if (progTxt) progTxt.textContent = `${concluidos} de ${itens.length} concluído(s) (${pct}%)`;
+      if (progBar) progBar.style.width = `${pct}%`;
+
+      const listaEl = document.getElementById('lista-itens-checklist-processo');
+      if (!listaEl) return;
+
+      if (!itens.length) {
+        listaEl.innerHTML = '<p class="text-xs text-muted">Nenhuma subtarefa cadastrada neste processo. Use "+ Padrão da Área" ou adicione acima.</p>';
+        return;
+      }
+
+      listaEl.innerHTML = itens.map((item, idx) => `
+        <div class="checklist-item-row ${item.concluido ? 'concluido' : ''}">
+          <label style="display: flex; align-items: center; gap: 8px; margin-bottom: 0; cursor: pointer; flex: 1;">
+            <input type="checkbox" ${item.concluido ? 'checked' : ''} onchange="alternarItemChecklistProcesso('${p.id}', ${idx})" style="width: auto;" />
+            <span class="text-xs">${item.texto}</span>
+          </label>
+          <button type="button" class="btn-danger btn-sm" onclick="removerItemChecklistProcesso('${p.id}', ${idx})" title="Remover item">✕</button>
+        </div>
+      `).join('');
+    }
+
+    window.alternarItemChecklistProcesso = async (procId, idx) => {
+      const p = state.processos.find(x => x.id === procId);
+      if (!p || !Array.isArray(p.checklist) || !p.checklist[idx]) return;
+      const novaLista = p.checklist.map((it, i) => i === idx ? { ...it, concluido: !it.concluido } : it);
+      try {
+        await gravarNoFirestore(
+          () => updateDoc(doc(db, 'processos', procId), { checklist: novaLista, atualizadoEm: serverTimestamp() }),
+          'Falha ao atualizar checklist.'
+        );
+        p.checklist = novaLista;
+        renderItensChecklistModal(p);
+      } catch (_) {}
+    };
+
+    window.removerItemChecklistProcesso = async (procId, idx) => {
+      const p = state.processos.find(x => x.id === procId);
+      if (!p || !Array.isArray(p.checklist)) return;
+      const novaLista = p.checklist.filter((_, i) => i !== idx);
+      try {
+        await gravarNoFirestore(
+          () => updateDoc(doc(db, 'processos', procId), { checklist: novaLista, atualizadoEm: serverTimestamp() }),
+          'Falha ao remover item do checklist.'
+        );
+        p.checklist = novaLista;
+        renderItensChecklistModal(p);
+      } catch (_) {}
+    };
+
+    window.aplicarTemplateChecklistProcesso = async (tipoTemplate) => {
+      const procId = document.getElementById('checklist-proc-id')?.value || '';
+      const p = state.processos.find(x => x.id === procId);
+      if (!p) return;
+
+      const chave = tipoTemplate === 'audiencia' ? 'audiencia' : (p.area || 'geral');
+      const modelos = TEMPLATES_CHECKLIST_JURIDICO[chave] || TEMPLATES_CHECKLIST_JURIDICO.geral;
+      const atuais = Array.isArray(p.checklist) ? [...p.checklist] : [];
+      const textosExistentes = new Set(atuais.map(i => i.texto.toLowerCase()));
+
+      let adicionados = 0;
+      modelos.forEach((txt, idx) => {
+        if (!textosExistentes.has(txt.toLowerCase())) {
+          atuais.push({
+            id: `chk_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+            texto: txt,
+            concluido: false,
+            criadoEmIso: toIsoLocal(new Date())
+          });
+          adicionados++;
+        }
+      });
+
+      if (!adicionados) {
+        showToast('Todos os itens desse modelo já estão no checklist deste processo.');
+        return;
+      }
+
+      try {
+        await gravarNoFirestore(
+          () => updateDoc(doc(db, 'processos', procId), { checklist: atuais, atualizadoEm: serverTimestamp() }),
+          'Falha ao aplicar template de checklist.'
+        );
+        p.checklist = atuais;
+        renderItensChecklistModal(p);
+        showToast(`${adicionados} item(ns) adicionado(s) ao checklist!`);
+      } catch (_) {}
+    };
+
+    document.getElementById('form-adicionar-item-checklist')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const procId = document.getElementById('checklist-proc-id')?.value || '';
+      const inp = document.getElementById('checklist-novo-item-texto');
+      const texto = (inp?.value || '').trim();
+      const p = state.processos.find(x => x.id === procId);
+      if (!p || !texto) return;
+
+      const atuais = Array.isArray(p.checklist) ? [...p.checklist] : [];
+      atuais.push({
+        id: `chk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        texto,
+        concluido: false,
+        criadoEmIso: toIsoLocal(new Date())
+      });
+
+      try {
+        await gravarNoFirestore(
+          () => updateDoc(doc(db, 'processos', procId), { checklist: atuais, atualizadoEm: serverTimestamp() }),
+          'Falha ao adicionar item ao checklist.'
+        );
+        p.checklist = atuais;
+        if (inp) inp.value = '';
+        renderItensChecklistModal(p);
+        showToast('Subtarefa adicionada ao checklist!');
+      } catch (_) {}
+    });
+
     window.renderProcessos = () => {
-      const termo = document.getElementById('busca-processo').value.toLowerCase();
+      const termo = (document.getElementById('busca-processo')?.value || '').toLowerCase();
       const filtroStatus = document.getElementById('filtro-status-processo')?.value || 'todos';
+      const filtroGargalo = Number(document.getElementById('filtro-gargalo-processo')?.value || 0);
+
+      let qtdGargalo15 = 0;
+      let qtdGargalo30 = 0;
+
       const filtrados = state.processos.filter(p => {
         const estaAtivo = p.ativo !== false;
         if (filtroStatus === 'ativo' && !estaAtivo) return false;
         if (filtroStatus === 'inativo' && estaAtivo) return false;
+
+        const infoParado = calcularDiasParadoProcesso(p);
+        if (infoParado.dias >= 30) qtdGargalo30++;
+        else if (infoParado.dias >= 15) qtdGargalo15++;
+
+        if (filtroGargalo > 0 && infoParado.dias < filtroGargalo) return false;
+
         return (
           p.numeroCnj?.toLowerCase().includes(termo) ||
           p.clienteNome?.toLowerCase().includes(termo) ||
@@ -6749,6 +7187,14 @@
         );
       });
 
+      const resumoGargalosEl = document.getElementById('resumo-gargalos-processos');
+      if (resumoGargalosEl) {
+        resumoGargalosEl.innerHTML =
+          `Exibindo <strong>${filtrados.length}</strong> processo(s) • ` +
+          `<span style="color: var(--warning);">⚠️ ${qtdGargalo15} parado(s) entre 15 e 29 dias</span> • ` +
+          `<span style="color: var(--danger);">🚨 ${qtdGargalo30} gargalo(s) crítico(s) (30+ dias sem movimentação)</span>`;
+      }
+
       document.getElementById('lista-processos').innerHTML = filtrados.map(p => {
         const advAtual = state.advogados.find(a => a.id === p.advogadoId);
         const nomeAdv = advAtual ? advAtual.nome : (p.advogadoNome || 'Não vinculado');
@@ -6756,20 +7202,31 @@
         const estaAtivo = p.ativo !== false;
         const qtdAnexos = (p.anexos || []).length;
         const emSegredo = p.sigiloJustica === 'segredo';
+        const infoParado = calcularDiasParadoProcesso(p);
+        const etapaAtual = ETAPAS_KANBAN_PROCESSO.find(e => e.id === (p.etapaKanban || 'protocolado_andamento')) || ETAPAS_KANBAN_PROCESSO[4];
+        const chkList = Array.isArray(p.checklist) ? p.checklist : [];
+        const chkDone = chkList.filter(i => i.concluido).length;
+
+        const borderParado =
+          infoParado.nivel === 'critico' ? 'border-left: 4px solid var(--danger);' :
+          infoParado.nivel === 'alerta' ? 'border-left: 4px solid var(--warning);' : '';
+
         return `
-          <div class="card ${!estaAtivo ? 'card-inativo' : ''}">
+          <div class="card ${!estaAtivo ? 'card-inativo' : ''}" style="${borderParado}">
             <div class="flex justify-between items-center flex-wrap gap-1">
               <div>
                 <span class="badge badge-info">${p.area}</span>
                 <span class="badge badge-success">${p.status}</span>
+                <span class="badge badge-info" style="border: 1px solid ${etapaAtual.cor};">${etapaAtual.titulo}</span>
                 <span class="badge ${estaAtivo ? 'badge-success' : 'badge-danger'}">${estaAtivo ? 'ATIVO' : 'INATIVO'}</span>
                 ${emSegredo ? '<span class="badge badge-warning">SEGREDO DE JUSTIÇA</span>' : ''}
+                ${infoParado.nivel === 'critico' ? `<span class="badge badge-danger">${infoParado.label}</span>` : infoParado.nivel === 'alerta' ? `<span class="badge badge-warning">${infoParado.label}</span>` : ''}
                 <strong class="text-sm"> ${p.numeroCnj}</strong>
               </div>
               <span class="text-xs font-bold">${formatBRL(p.valorCausa)}</span>
             </div>
             <div class="text-sm mt-1"><strong>Cliente (${p.polo}):</strong> ${p.clienteNome} ${p.parteContraria ? ' vs ' + p.parteContraria : ''}</div>
-            <div class="text-xs mt-1"><strong>⚖️ Advogado:</strong> ${nomeAdv} ${oabAdv ? '• ' + oabAdv : ''}</div>
+            <div class="text-xs mt-1"><strong>⚖️ Advogado:</strong> ${nomeAdv} ${oabAdv ? '• ' + oabAdv : ''} ${infoParado.label && infoParado.nivel === 'ok' ? '• ⏱️ ' + infoParado.label : ''}</div>
             ${p.assuntoObjeto ? `<div class="text-xs mt-1"><strong>Assunto/Objeto:</strong> ${p.assuntoObjeto}</div>` : ''}
             <div class="text-xs text-muted mt-1">${p.vara || 'Vara não informada'}${p.baseLegal ? ' • 🛡️ ' + p.baseLegal : ''}</div>
             ${!estaAtivo && p.motivoDesativacao ? `<div class="text-xs mt-1" style="color: var(--danger);"><strong>Motivo da desativação:</strong> ${p.motivoDesativacao}</div>` : ''}
@@ -6777,6 +7234,7 @@
               <button class="btn-secondary btn-sm" onclick="editarProcesso('${p.id}')">✏️ Editar</button>
               <button class="btn-danger btn-sm" onclick="excluirProcesso('${p.id}')">🗑️ Excluir</button>
               <button class="btn-primary btn-sm" onclick="abrirAndamentos('${p.id}')">🕒 Movimentações (${(p.andamentos || []).length})</button>
+              <button class="btn-secondary btn-sm" onclick="abrirChecklistProcesso('${p.id}')">☑️ Checklist (${chkDone}/${chkList.length})</button>
               <button class="btn-secondary btn-sm" onclick="abrirNovoPrazo('${p.id}')">⏰ + Prazo/Audiência</button>
               <button class="btn-secondary btn-sm" onclick="abrirAnexosProcesso('${p.id}')">📎 Arquivos/Mídia (${qtdAnexos})</button>
               <button class="btn-secondary btn-sm" onclick="abrirMinutasProcesso('${p.id}')">📝 Minutas (${(p.minutas || []).length})</button>
@@ -6785,6 +7243,54 @@
           </div>
         `;
       }).join('') || '<p class="text-sm text-muted">Nenhum processo encontrado.</p>';
+
+      const kanbanContainer = document.getElementById('kanban-processos-container');
+      if (kanbanContainer) {
+        kanbanContainer.innerHTML = ETAPAS_KANBAN_PROCESSO.map((col, colIdx) => {
+          const cardsCol = filtrados.filter(p => (p.etapaKanban || 'protocolado_andamento') === col.id);
+          const prevEtapa = colIdx > 0 ? ETAPAS_KANBAN_PROCESSO[colIdx - 1] : null;
+          const nextEtapa = colIdx < ETAPAS_KANBAN_PROCESSO.length - 1 ? ETAPAS_KANBAN_PROCESSO[colIdx + 1] : null;
+
+          return `
+            <div class="kanban-col" style="border-top: 3px solid ${col.cor};">
+              <div class="kanban-col-header">
+                <span>${col.titulo}</span>
+                <span class="badge badge-info">${cardsCol.length}</span>
+              </div>
+              ${cardsCol.map(p => {
+                const infoParado = calcularDiasParadoProcesso(p);
+                const chkList = Array.isArray(p.checklist) ? p.checklist : [];
+                const chkDone = chkList.filter(i => i.concluido).length;
+                const advAtual = state.advogados.find(a => a.id === p.advogadoId);
+                const nomeAdv = advAtual ? advAtual.nome : (p.advogadoNome || 'Sem adv.');
+                const classeGargalo =
+                  infoParado.nivel === 'critico' ? 'gargalo-critico' :
+                  infoParado.nivel === 'alerta' ? 'gargalo-alerta' : '';
+
+                return `
+                  <div class="kanban-card ${classeGargalo}">
+                    <div class="flex justify-between items-center gap-1">
+                      <span class="badge badge-info" style="font-size: 0.68rem;">${p.area || 'Geral'}</span>
+                      ${infoParado.nivel !== 'ok' ? `<span class="badge ${infoParado.nivel === 'critico' ? 'badge-danger' : 'badge-warning'}" style="font-size: 0.65rem;">${infoParado.dias}d parado</span>` : ''}
+                    </div>
+                    <strong class="text-xs">${p.numeroCnj}</strong>
+                    <div class="text-xs">${p.clienteNome}</div>
+                    <div class="text-xs text-muted">⚖️ ${nomeAdv}</div>
+                    <div class="flex justify-between items-center mt-1 pt-1" style="border-top: 1px dashed var(--border);">
+                      <button type="button" class="btn-secondary btn-sm" style="padding: 2px 6px; font-size: 0.7rem;" onclick="abrirChecklistProcesso('${p.id}')">☑️ ${chkDone}/${chkList.length}</button>
+                      <div class="flex gap-1">
+                        ${prevEtapa ? `<button type="button" class="btn-secondary btn-sm" style="padding: 2px 6px; font-size: 0.7rem;" onclick="moverProcessoEtapaKanban('${p.id}', '${prevEtapa.id}')" title="Voltar para ${prevEtapa.titulo}">◀</button>` : ''}
+                        <button type="button" class="btn-secondary btn-sm" style="padding: 2px 6px; font-size: 0.7rem;" onclick="editarProcesso('${p.id}')" title="Editar">✏️</button>
+                        ${nextEtapa ? `<button type="button" class="btn-primary btn-sm" style="padding: 2px 6px; font-size: 0.7rem;" onclick="moverProcessoEtapaKanban('${p.id}', '${nextEtapa.id}')" title="Avançar para ${nextEtapa.titulo}">▶</button>` : ''}
+                      </div>
+                    </div>
+                  </div>
+                `;
+              }).join('') || '<div class="text-xs text-muted" style="padding: 8px 0;">Nenhum processo nesta etapa.</div>'}
+            </div>
+          `;
+        }).join('');
+      }
     };
 
     // AGENDA DE PRAZOS E AUDIÊNCIAS
@@ -6962,6 +7468,21 @@
             () => addDoc(collection(db, 'prazos_audiencias'), { ...payload, status: 'Pendente', criadoEm: serverTimestamp() }),
             'Falha ao gravar compromisso na agenda no Firebase.'
           );
+          if (payload.tipo === 'Audiência' && proc && document.getElementById('prz-gerar-checklist-audiencia')?.checked) {
+            const atuais = Array.isArray(proc.checklist) ? [...proc.checklist] : [];
+            const existentes = new Set(atuais.map(i => i.texto.toLowerCase()));
+            TEMPLATES_CHECKLIST_JURIDICO.audiencia.forEach((txt, idx) => {
+              if (!existentes.has(txt.toLowerCase())) {
+                atuais.push({
+                  id: `chk_aud_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+                  texto: `[Audiência ${formatDateBR(payload.dataVencimento)}] ${txt}`,
+                  concluido: false,
+                  criadoEmIso: toIsoLocal(new Date())
+                });
+              }
+            });
+            await updateDoc(doc(db, 'processos', proc.id), { checklist: atuais, atualizadoEm: serverTimestamp() }).catch(() => {});
+          }
           await registrarLog('Agendamento', 'Prazo/Agenda', `${payload.tipo}: ${payload.titulo} (${formatDateBR(payload.dataVencimento)})`, ref.id);
           showToast('Compromisso gravado no Firebase!');
         }

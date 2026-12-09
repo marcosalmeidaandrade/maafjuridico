@@ -5001,6 +5001,179 @@
         .replace(/>/g, '&gt;');
     }
 
+    function crc32Bytes(buf) {
+      let crc = -1;
+      for (let i = 0; i < buf.length; i++) {
+        crc = (crc >>> 8) ^ CRC_TABLE[(crc ^ buf[i]) & 0xff];
+      }
+      return (crc ^ -1) >>> 0;
+    }
+
+    const CRC_TABLE = (() => {
+      const table = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let k = 0; k < 8; k++) {
+          c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+        }
+        table[i] = c >>> 0;
+      }
+      return table;
+    })();
+
+    function montarZipDocxBytes(entries) {
+      // entries: array of { name: string, data: Uint8Array }
+      const localParts = [];
+      const centralParts = [];
+      let offset = 0;
+      const encoder = new TextEncoder();
+
+      for (const entry of entries) {
+        const nameBytes = encoder.encode(entry.name);
+        const data = entry.data;
+        const crc = crc32Bytes(data);
+        const size = data.length;
+
+        // Local file header (30 bytes + name)
+        const localHdr = new Uint8Array(30 + nameBytes.length);
+        const lv = new DataView(localHdr.buffer);
+        lv.setUint32(0, 0x04034b50, true);
+        lv.setUint16(4, 20, true); // version needed to extract
+        lv.setUint16(6, 0x0800, true); // UTF-8 filename flag
+        lv.setUint16(8, 0, true); // compression method: 0 (store)
+        lv.setUint16(10, 0, true); // mod time
+        lv.setUint16(12, 0x0021, true); // mod date
+        lv.setUint32(14, crc, true);
+        lv.setUint32(18, size, true);
+        lv.setUint32(22, size, true);
+        lv.setUint16(26, nameBytes.length, true);
+        lv.setUint16(28, 0, true); // extra field length
+        localHdr.set(nameBytes, 30);
+
+        localParts.push(localHdr, data);
+
+        // Central directory header (46 bytes + name)
+        const centHdr = new Uint8Array(46 + nameBytes.length);
+        const cv = new DataView(centHdr.buffer);
+        cv.setUint32(0, 0x02014b50, true);
+        cv.setUint16(4, 20, true); // version made by
+        cv.setUint16(6, 20, true); // version needed
+        cv.setUint16(8, 0x0800, true); // UTF-8
+        cv.setUint16(10, 0, true); // store
+        cv.setUint16(12, 0, true);
+        cv.setUint16(14, 0x0021, true);
+        cv.setUint32(16, crc, true);
+        cv.setUint32(20, size, true);
+        cv.setUint32(24, size, true);
+        cv.setUint16(28, nameBytes.length, true);
+        cv.setUint16(30, 0, true); // extra len
+        cv.setUint16(32, 0, true); // comment len
+        cv.setUint16(34, 0, true); // disk start
+        cv.setUint16(36, 0, true); // internal attrs
+        cv.setUint32(38, 0, true); // external attrs
+        cv.setUint32(42, offset, true); // relative offset of local header
+        centHdr.set(nameBytes, 46);
+
+        centralParts.push(centHdr);
+        offset += localHdr.length + data.length;
+      }
+
+      const centralSize = centralParts.reduce((acc, p) => acc + p.length, 0);
+      const eocd = new Uint8Array(22);
+      const ev = new DataView(eocd.buffer);
+      ev.setUint32(0, 0x06054b50, true);
+      ev.setUint16(4, 0, true);
+      ev.setUint16(6, 0, true);
+      ev.setUint16(8, entries.length, true);
+      ev.setUint16(10, entries.length, true);
+      ev.setUint32(12, centralSize, true);
+      ev.setUint32(16, offset, true);
+      ev.setUint16(20, 0, true);
+
+      const totalLen = offset + centralSize + eocd.length;
+      const out = new Uint8Array(totalLen);
+      let pos = 0;
+      for (const part of localParts) {
+        out.set(part, pos);
+        pos += part.length;
+      }
+      for (const part of centralParts) {
+        out.set(part, pos);
+        pos += part.length;
+      }
+      out.set(eocd, pos);
+      return out;
+    }
+
+    function escapeXmlText(str) {
+      return String(str || '')
+        .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+    }
+
+    function gerarBlobDocxReal(titulo, conteudo) {
+      const linhas = String(conteudo || '').split(/\r?\n/);
+      const paragrafosXml = linhas.map(linha => {
+        const limpo = escapeXmlText(linha);
+        if (!limpo.trim()) {
+          return '<w:p><w:pPr><w:spacing w:after="160" w:line="360" w:lineRule="auto"/></w:pPr></w:p>';
+        }
+        return (
+          '<w:p>' +
+          '<w:pPr><w:spacing w:after="160" w:line="360" w:lineRule="auto"/><w:jc w:val="both"/></w:pPr>' +
+          '<w:r>' +
+          '<w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr>' +
+          `<w:t xml:space="preserve">${limpo}</w:t>` +
+          '</w:r>' +
+          '</w:p>'
+        );
+      }).join('');
+
+      const documentXml =
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+        `<w:body>${paragrafosXml}` +
+        '<w:sectPr>' +
+        '<w:pgSz w:w="11906" w:h="16838"/>' +
+        '<w:pgMar w:top="1418" w:right="1134" w:bottom="1418" w:left="1701" w:header="708" w:footer="708" w:gutter="0"/>' +
+        '</w:sectPr>' +
+        '</w:body></w:document>';
+
+      const contentTypesXml =
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+        '<Default Extension="xml" ContentType="application/xml"/>' +
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+        '</Types>';
+
+      const relsXml =
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
+        '</Relationships>';
+
+      const docRelsXml =
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>';
+
+      const enc = new TextEncoder();
+      const zipBytes = montarZipDocxBytes([
+        { name: '[Content_Types].xml', data: enc.encode(contentTypesXml) },
+        { name: '_rels/.rels', data: enc.encode(relsXml) },
+        { name: 'word/document.xml', data: enc.encode(documentXml) },
+        { name: 'word/_rels/document.xml.rels', data: enc.encode(docRelsXml) }
+      ]);
+
+      return new Blob([zipBytes], {
+        type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      });
+    }
+
     window.exportarMinutaDocx = () => {
       const titulo = (document.getElementById('minuta-titulo')?.value || 'minuta-juridica').trim();
       const conteudo = document.getElementById('minuta-conteudo')?.value || '';
@@ -5009,32 +5182,22 @@
         return;
       }
 
-      const paragrafos = conteudo.split(/\r?\n/).map(linha => {
-        const limpa = escapeHtmlParaDoc(linha);
-        return limpa.trim()
-          ? `<p style="margin: 0 0 10pt 0; text-align: justify; line-height: 1.5;">${limpa}</p>`
-          : `<p style="margin: 0 0 10pt 0;">&nbsp;</p>`;
-      }).join('');
-
-      const htmlDoc =
-        `<html xmlns:o="urn:schemas-microsoft-com:office:office" ` +
-        `xmlns:w="urn:schemas-microsoft-com:office:word" ` +
-        `xmlns="http://www.w3.org/TR/REC-html40">` +
-        `<head><meta charset="utf-8"><title>${escapeHtmlParaDoc(titulo)}</title></head>` +
-        `<body style="font-family: 'Times New Roman', serif; font-size: 12pt; margin: 2.5cm 2cm 2.5cm 3cm;">` +
-        `${paragrafos}</body></html>`;
-
-      const blob = new Blob(['\ufeff', htmlDoc], { type: 'application/msword;charset=utf-8' });
+      const blob = gerarBlobDocxReal(titulo, conteudo);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      const nomeArquivo = titulo.toLowerCase().replace(/[^a-z0-9-_]+/gi, '-').replace(/^-|-$/g, '') || 'minuta';
+      const nomeBase = titulo
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9-_]+/g, '-')
+        .replace(/^-|-$/g, '') || 'minuta-juridica';
       a.href = url;
-      a.download = `${nomeArquivo}.docx`;
+      a.download = `${nomeBase}.docx`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      showToast('Arquivo Word (.docx) baixado!');
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast('Arquivo Word (.docx) válido gerado e baixado!');
     };
 
     window.imprimirMinutaPdf = () => {

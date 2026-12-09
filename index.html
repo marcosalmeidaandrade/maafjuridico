@@ -1086,25 +1086,31 @@
         <input type="hidden" id="anexo-proc-id" />
         <div class="grid-2">
           <div>
-            <label>Categoria do Arquivo</label>
+            <label>Categoria Jurídica do Arquivo *</label>
             <select id="anexo-categoria">
-              <option value="documento">📄 Documento (PDF / Arquivo)</option>
-              <option value="imagem">🖼️ Imagem do Processo</option>
-              <option value="video">🎥 Vídeo para Consulta</option>
+              <option value="peticao">⚖️ Petição (Inicial, Contestação, Recurso)</option>
+              <option value="procuracao_contrato">✍️ Procuração / Contrato / Declaração</option>
+              <option value="prova_cliente">🧾 Prova / Documento do Cliente</option>
+              <option value="intimacao_decisao">🏛️ Intimação / Decisão / Sentença / DJe</option>
+              <option value="comprovante_guia">💳 Comprovante / Guia / Alvará</option>
+              <option value="autos_integrais">📚 Autos Integrais / Cópia do Processo</option>
+              <option value="imagem">🖼️ Imagem / Print do Processo</option>
+              <option value="video">🎥 Vídeo / Gravação de Audiência</option>
+              <option value="documento">📄 Outros Documentos (PDF / Word)</option>
             </select>
           </div>
           <div>
             <label>Título / Identificação *</label>
-            <input type="text" id="anexo-titulo" placeholder="Ex: Print PJe, Audiência Gravação, Comprovante..." required />
+            <input type="text" id="anexo-titulo" placeholder="Ex: Petição Inicial, Procuração Assinada, Sentença..." required />
           </div>
         </div>
         <div class="mt-1">
-          <label>Selecionar Arquivo (Imagem, Documento ou Vídeo) *</label>
-          <input type="file" id="anexo-arquivo" accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.txt" required />
+          <label>Selecionar Arquivo (PDF, Word, Imagem, Áudio ou Vídeo) *</label>
+          <input type="file" id="anexo-arquivo" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.rtf,.odt" required />
         </div>
         <div class="mt-1">
           <label>Observação / Contexto para Consulta</label>
-          <input type="text" id="anexo-obs" placeholder="Opcional: data do fato, trecho do vídeo, referência..." />
+          <input type="text" id="anexo-obs" placeholder="Opcional: folha dos autos, data da intimação, trecho do vídeo..." />
         </div>
         <div class="flex justify-between items-center mt-2 flex-wrap gap-2">
           <span class="text-xs text-muted" id="anexo-upload-status"></span>
@@ -1113,10 +1119,29 @@
       </form>
 
       <div class="flex justify-between items-center mb-2 flex-wrap gap-2" style="border-top: 1px solid var(--border); padding-top: 10px;">
-        <strong class="text-sm">Histórico Cronológico de Inserções</strong>
+        <strong class="text-sm">Histórico Cronológico de Arquivos</strong>
         <div class="flex gap-1">
           <button type="button" class="btn-secondary btn-sm" id="btn-ordem-desc" onclick="alterarOrdemAnexos('desc')">↓ Mais recentes</button>
           <button type="button" class="btn-secondary btn-sm" id="btn-ordem-asc" onclick="alterarOrdemAnexos('asc')">↑ Mais antigos</button>
+        </div>
+      </div>
+      <div class="grid-2 mb-2">
+        <div>
+          <select id="filtro-anexo-categoria" onchange="filtrarAnexosModal()">
+            <option value="todos">📂 Todas as Categorias</option>
+            <option value="peticao">⚖️ Petições</option>
+            <option value="procuracao_contrato">✍️ Procuração / Contrato</option>
+            <option value="prova_cliente">🧾 Provas / Docs do Cliente</option>
+            <option value="intimacao_decisao">🏛️ Intimações / Decisões / Sentenças</option>
+            <option value="comprovante_guia">💳 Comprovantes / Guias / Alvarás</option>
+            <option value="autos_integrais">📚 Autos Integrais</option>
+            <option value="imagem">🖼️ Imagens / Prints</option>
+            <option value="video">🎥 Vídeos / Audiências</option>
+            <option value="documento">📄 Outros Documentos</option>
+          </select>
+        </div>
+        <div>
+          <input type="text" id="busca-anexo-modal" placeholder="Buscar por título, arquivo ou observação..." oninput="filtrarAnexosModal()" />
         </div>
       </div>
       <div id="lista-anexos-processo" class="flex" style="flex-direction: column; gap: 10px;"></div>
@@ -3855,22 +3880,54 @@
     });
 
     // CLOUDINARY: UPLOAD, EXCLUSÃO COM MOTIVO E ORDEM CRONOLÓGICA POR PROCESSO
-    function resolverTipoAnexo(anexo) {
+    const CATEGORIAS_JURIDICAS_ANEXO = {
+      peticao: { label: '⚖️ Petição', badge: 'badge-info' },
+      procuracao_contrato: { label: '✍️ Procuração / Contrato', badge: 'badge-info' },
+      prova_cliente: { label: '🧾 Prova / Doc. Cliente', badge: 'badge-warning' },
+      intimacao_decisao: { label: '🏛️ Intimação / Decisão', badge: 'badge-danger' },
+      comprovante_guia: { label: '💳 Comprovante / Guia / Alvará', badge: 'badge-success' },
+      autos_integrais: { label: '📚 Autos Integrais', badge: 'badge-info' },
+      imagem: { label: '🖼️ Imagem / Print', badge: 'badge-info' },
+      video: { label: '🎥 Vídeo / Audiência', badge: 'badge-warning' },
+      documento: { label: '📄 Documento', badge: 'badge-success' }
+    };
+
+    function resolverTipoMidiaAnexo(anexo) {
       const nomeOuUrl = `${anexo?.nomeOriginal || ''} ${anexo?.url || ''}`.toLowerCase();
       if (nomeOuUrl.includes('.pdf')) return 'documento';
-      if (anexo?.tipoArquivo === 'video') return 'video';
-      if (anexo?.tipoArquivo === 'imagem') return 'imagem';
+      if (anexo?.tipoMidia === 'video' || anexo?.tipoArquivo === 'video') return 'video';
+      if (anexo?.tipoMidia === 'imagem' || anexo?.tipoArquivo === 'imagem') return 'imagem';
       return 'documento';
     }
+
+    function resolverCategoriaJuridicaAnexo(anexo) {
+      if (anexo?.categoriaJuridica && CATEGORIAS_JURIDICAS_ANEXO[anexo.categoriaJuridica]) {
+        return anexo.categoriaJuridica;
+      }
+      if (anexo?.tipoArquivo && CATEGORIAS_JURIDICAS_ANEXO[anexo.tipoArquivo]) {
+        return anexo.tipoArquivo;
+      }
+      return resolverTipoMidiaAnexo(anexo);
+    }
+
+    window.filtrarAnexosModal = () => {
+      const procId = document.getElementById('anexo-proc-id')?.value;
+      if (procId) renderListaAnexosProcesso(procId);
+    };
 
     window.abrirAnexosProcesso = (procId) => {
       const p = state.processos.find(x => x.id === procId);
       if (!p) return;
       document.getElementById('anexo-proc-id').value = p.id;
+      document.getElementById('anexo-categoria').value = 'peticao';
       document.getElementById('anexo-titulo').value = '';
       document.getElementById('anexo-obs').value = '';
       document.getElementById('anexo-arquivo').value = '';
       document.getElementById('anexo-upload-status').textContent = '';
+      const selCatFiltro = document.getElementById('filtro-anexo-categoria');
+      if (selCatFiltro) selCatFiltro.value = 'todos';
+      const buscaAnx = document.getElementById('busca-anexo-modal');
+      if (buscaAnx) buscaAnx.value = '';
       document.getElementById('anexos-proc-titulo').textContent = `Arquivos & Mídia • ${p.numeroCnj}`;
       atualizarBotoesOrdemAnexos();
       renderListaAnexosProcesso(p.id);
@@ -3943,22 +4000,24 @@
       try {
         const up = await enviarArquivoParaCloudinary(file, procId);
         const agora = new Date();
-        const categoriaSel = document.getElementById('anexo-categoria').value;
+        const categoriaSel = document.getElementById('anexo-categoria').value || 'documento';
         const ehPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-        const tipoDetectado = ehPdf
+        const tipoMidiaDetectado = ehPdf
           ? 'documento'
-          : (up.resource_type === 'video' || file.type.startsWith('video/'))
+          : (up.resource_type === 'video' || file.type.startsWith('video/') || file.type.startsWith('audio/'))
             ? 'video'
             : (up.resource_type === 'image' || file.type.startsWith('image/'))
               ? 'imagem'
-              : categoriaSel;
+              : 'documento';
 
         const novoAnexo = {
           id: `${agora.getTime()}_${Math.random().toString(36).slice(2, 7)}`,
           titulo: document.getElementById('anexo-titulo').value.trim(),
           observacao: document.getElementById('anexo-obs').value.trim(),
           nomeOriginal: file.name,
-          tipoArquivo: tipoDetectado,
+          categoriaJuridica: categoriaSel,
+          tipoMidia: tipoMidiaDetectado,
+          tipoArquivo: tipoMidiaDetectado,
           url: up.secure_url,
           publicId: up.public_id || '',
           enviadoPor: state.perfil.nome || state.user?.email || 'Equipe',
@@ -4058,26 +4117,60 @@
       } catch (_) {}
     });
 
+    window.enviarAnexoWhatsApp = (procId, anexoId) => {
+      const p = state.processos.find(x => x.id === procId);
+      if (!p) return;
+      const a = (p.anexos || []).find(x => x.id === anexoId);
+      if (!a) return;
+      if (p.sigiloJustica === 'segredo') {
+        const ok = confirm('ATENÇÃO (LGPD / SEGREDO DE JUSTIÇA): Este processo tramita em sigilo. Confirma o compartilhamento do arquivo pelo WhatsApp?');
+        if (!ok) return;
+      }
+      const cli = state.clientes.find(c => c.id === p.clienteId);
+      const zap = (cli?.telefone || '').replace(/\D/g, '');
+      const catInfo = CATEGORIAS_JURIDICAS_ANEXO[resolverCategoriaJuridicaAnexo(a)] || CATEGORIAS_JURIDICAS_ANEXO.documento;
+      const msg = encodeURIComponent(
+        `Olá, ${p.clienteNome || 'cliente'}! Compartilhamos um documento referente ao seu processo:\n` +
+        `⚖️ Processo: *${p.numeroCnj}*\n` +
+        `📂 Categoria: ${catInfo.label}\n` +
+        `📄 Documento: *${a.titulo}*\n` +
+        `🔗 Link para visualização: ${a.url}`
+      );
+      window.open(`https://wa.me/${zap ? '55' + zap : ''}?text=${msg}`, '_blank');
+    };
+
     window.renderListaAnexosProcesso = (procId) => {
       const p = state.processos.find(x => x.id === procId);
       const container = document.getElementById('lista-anexos-processo');
       if (!p || !container) return;
 
-      const ordenados = ordenarAnexosCronologicamente(p.anexos || []);
+      const catFiltro = document.getElementById('filtro-anexo-categoria')?.value || 'todos';
+      const termo = (document.getElementById('busca-anexo-modal')?.value || '').toLowerCase().trim();
+
+      const ordenados = ordenarAnexosCronologicamente(p.anexos || []).filter(a => {
+        const cat = resolverCategoriaJuridicaAnexo(a);
+        if (catFiltro !== 'todos' && cat !== catFiltro) return false;
+        if (termo) {
+          const alvo = `${a.titulo || ''} ${a.nomeOriginal || ''} ${a.observacao || ''} ${a.enviadoPor || ''}`.toLowerCase();
+          if (!alvo.includes(termo)) return false;
+        }
+        return true;
+      });
+
       if (!ordenados.length) {
-        container.innerHTML = '<p class="text-xs text-muted">Nenhum arquivo enviado para este processo ainda.</p>';
+        container.innerHTML = '<p class="text-xs text-muted">Nenhum arquivo encontrado para este filtro/processo.</p>';
         return;
       }
 
       container.innerHTML = ordenados.map((a, idx) => {
-        const tipoResolvido = resolverTipoAnexo(a);
-        const badgeClass = tipoResolvido === 'video' ? 'badge-warning' : tipoResolvido === 'imagem' ? 'badge-info' : 'badge-success';
-        const rotuloTipo = tipoResolvido === 'video' ? '🎥 Vídeo' : tipoResolvido === 'imagem' ? '🖼️ Imagem' : '📄 Documento';
+        const tipoMidia = resolverTipoMidiaAnexo(a);
+        const catKey = resolverCategoriaJuridicaAnexo(a);
+        const catInfo = CATEGORIAS_JURIDICAS_ANEXO[catKey] || CATEGORIAS_JURIDICAS_ANEXO.documento;
         const estaExcluido = Boolean(a.excluido);
 
-        const previewHtml = !estaExcluido && tipoResolvido === 'imagem'
+        const previewHtml = !estaExcluido && tipoMidia === 'imagem'
           ? `<img src="${a.url}" alt="${a.titulo}" class="anexo-preview-img" loading="lazy" />`
-          : !estaExcluido && tipoResolvido === 'video'
+          : !estaExcluido && tipoMidia === 'video'
             ? `<video src="${a.url}" controls preload="metadata" class="anexo-preview-video"></video>`
             : '';
 
@@ -4091,6 +4184,7 @@
                <a href="${a.url}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">
                  <button type="button" class="btn-secondary btn-sm">🔍 Consultar / Abrir</button>
                </a>
+               <button type="button" class="btn-whatsapp btn-sm" onclick="enviarAnexoWhatsApp('${p.id}', '${a.id}')">📲 Zap Cliente</button>
                <button type="button" class="btn-danger btn-sm" onclick="solicitarExclusaoAnexo('${p.id}', '${a.id}')">🗑️ Excluir</button>
              </div>`;
 
@@ -4098,7 +4192,7 @@
           <div class="card ${estaExcluido ? 'card-inativo' : ''}" style="padding: 12px;">
             <div class="flex justify-between items-center flex-wrap gap-1">
               <div>
-                <span class="badge ${badgeClass}">${rotuloTipo}</span>
+                <span class="badge ${catInfo.badge}">${catInfo.label}</span>
                 ${estaExcluido ? '<span class="badge badge-danger">EXCLUÍDO</span>' : ''}
                 <strong class="text-sm"> ${a.titulo}</strong>
               </div>

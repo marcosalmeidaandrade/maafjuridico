@@ -701,12 +701,15 @@
         </div>
         <div class="grid-2 mt-1">
           <div>
-            <label>CPF / CNPJ *</label>
-            <input type="text" id="cli-doc" placeholder="000.000.000-00" maxlength="18" oninput="aplicarMascaraCpfCnpj(); verificarConflitoCliente();" required />
+            <label>CPF / CNPJ * (Busca automática PJ via BrasilAPI / ReceitaWS)</label>
+            <div class="flex gap-1">
+              <input type="text" id="cli-doc" placeholder="000.000.000-00 ou 00.000.000/0001-00" maxlength="18" oninput="aplicarMascaraCpfCnpj(); verificarConflitoCliente();" onblur="consultarCnpjCliente()" style="flex: 1;" required />
+              <button type="button" class="btn-secondary btn-sm" id="btn-buscar-cnpj-cli" onclick="consultarCnpjCliente(true)" title="Buscar dados do CNPJ (BrasilAPI / ReceitaWS)">🔎 CNPJ</button>
+            </div>
             <div id="cli-doc-status" class="validation-hint"></div>
           </div>
           <div>
-            <label>RG / Inscrição</label>
+            <label>RG / Inscrição Estadual / Municipal</label>
             <input type="text" id="cli-rg" />
           </div>
         </div>
@@ -1042,8 +1045,12 @@
         </div>
         <div class="grid-3 mt-1">
           <div>
-            <label>Parte Contrária *</label>
-            <input type="text" id="proc-contraria" placeholder="Parte adversa do cliente" oninput="verificarConflitoProcesso()" />
+            <label>Parte Contrária * (ou digite CNPJ para preencher)</label>
+            <div class="flex gap-1">
+              <input type="text" id="proc-contraria" placeholder="Nome ou CNPJ da empresa adversa" oninput="verificarConflitoProcesso()" style="flex: 1;" />
+              <button type="button" class="btn-secondary btn-sm" id="btn-buscar-cnpj-proc" onclick="consultarCnpjParteContraria()" title="Consultar CNPJ da Parte Contrária (BrasilAPI / ReceitaWS)">🔎 CNPJ</button>
+            </div>
+            <div id="proc-contraria-cnpj-status" class="validation-hint"></div>
           </div>
           <div>
             <label>Valor da Causa (R$)</label>
@@ -3643,6 +3650,265 @@
       }
       return diffs.length ? diffs.join(' | ') : 'Dados revisados sem alteração de campo.';
     }
+
+    function consultarReceitaWsJsonp(cnpjDigitos) {
+      return new Promise((resolve) => {
+        const cbName = `_receitaws_cb_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+        const script = document.createElement('script');
+        const timer = setTimeout(() => {
+          cleanup();
+          resolve(null);
+        }, 7000);
+
+        function cleanup() {
+          clearTimeout(timer);
+          try { delete window[cbName]; } catch (_) { window[cbName] = undefined; }
+          if (script.parentNode) script.parentNode.removeChild(script);
+        }
+
+        window[cbName] = (data) => {
+          cleanup();
+          if (!data || data.status === 'ERROR' || !data.nome) {
+            resolve(null);
+            return;
+          }
+          resolve({
+            razaoSocial: (data.nome || '').trim(),
+            nomeFantasia: (data.fantasia || '').trim(),
+            situacao: (data.situacao || '').trim(),
+            cnaePrincipal: (data.atividade_principal?.[0]?.text || '').trim(),
+            cep: (data.cep || '').replace(/\D/g, ''),
+            logradouro: (data.logradouro || '').trim(),
+            numero: (data.numero || '').trim(),
+            complemento: (data.complemento || '').trim(),
+            bairro: (data.bairro || '').trim(),
+            cidade: (data.municipio || '').trim(),
+            uf: (data.uf || '').trim(),
+            telefone: (data.telefone || '').trim(),
+            email: (data.email || '').trim(),
+            fonte: 'ReceitaWS'
+          });
+        };
+
+        script.onerror = () => {
+          cleanup();
+          resolve(null);
+        };
+        script.src = `https://www.receitaws.com.br/v1/cnpj/${cnpjDigitos}?callback=${cbName}`;
+        document.body.appendChild(script);
+      });
+    }
+
+    async function consultarCnpjComFallback(cnpjDigitos) {
+      // 1ª tentativa: BrasilAPI v1
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 6500);
+        const resp = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${cnpjDigitos}`, { signal: ctrl.signal });
+        clearTimeout(timer);
+        if (resp.ok) {
+          const d = await resp.json();
+          if (d && d.razao_social) {
+            const dddTel = (d.ddd_telefone_1 || '').replace(/\D/g, '');
+            return {
+              razaoSocial: (d.razao_social || '').trim(),
+              nomeFantasia: (d.nome_fantasia || '').trim(),
+              situacao: (d.descricao_situacao_cadastral || '').trim(),
+              cnaePrincipal: (d.cnae_fiscal_descricao || '').trim(),
+              cep: (d.cep || '').replace(/\D/g, ''),
+              logradouro: [d.descricao_tipo_de_logradouro, d.logradouro].filter(Boolean).join(' ').trim(),
+              numero: (d.numero || '').trim(),
+              complemento: (d.complemento || '').trim(),
+              bairro: (d.bairro || '').trim(),
+              cidade: (d.municipio || '').trim(),
+              uf: (d.uf || '').trim(),
+              telefone: dddTel,
+              email: (d.email || '').trim(),
+              fonte: 'BrasilAPI'
+            };
+          }
+        }
+      } catch (_) {}
+
+      // 2ª tentativa (fallback): ReceitaWS via JSONP (sem bloqueio CORS no navegador)
+      const rws = await consultarReceitaWsJsonp(cnpjDigitos);
+      if (rws) return rws;
+
+      return null;
+    }
+
+    function formatarEnderecoCompletoEmpresa(info) {
+      const partes = [];
+      if (info.logradouro) {
+        const num = info.numero ? `, nº ${info.numero}` : '';
+        const comp = info.complemento ? ` (${info.complemento})` : '';
+        partes.push(`${info.logradouro}${num}${comp}`);
+      }
+      if (info.bairro) partes.push(info.bairro);
+      if (info.cidade && info.uf) partes.push(`${info.cidade}/${info.uf}`);
+      else if (info.cidade) partes.push(info.cidade);
+      return partes.join(', ');
+    }
+
+    window._ultimoCnpjConsultadoCli = '';
+    window.consultarCnpjCliente = async (forcar = false) => {
+      const docInput = document.getElementById('cli-doc');
+      const tipoSel = document.getElementById('cli-tipo');
+      const statusEl = document.getElementById('cli-doc-status');
+      const btn = document.getElementById('btn-buscar-cnpj-cli');
+
+      const digitos = (docInput?.value || '').replace(/\D/g, '');
+      if (digitos.length !== 14) {
+        if (forcar && statusEl) {
+          statusEl.textContent = 'Informe um CNPJ válido com 14 dígitos para consultar.';
+          statusEl.className = 'validation-hint validation-err';
+        }
+        return;
+      }
+
+      if (tipoSel && tipoSel.value !== 'PJ') {
+        tipoSel.value = 'PJ';
+        aplicarMascaraCpfCnpj();
+      }
+
+      if (!validarCnpjDigitos(digitos)) {
+        if (statusEl) {
+          statusEl.textContent = 'CNPJ inválido pelos dígitos verificadores.';
+          statusEl.className = 'validation-hint validation-err';
+        }
+        if (forcar) showToast('CNPJ inválido. Verifique os números digitados.');
+        return;
+      }
+
+      if (!forcar && window._ultimoCnpjConsultadoCli === digitos && document.getElementById('cli-nome')?.value.trim()) {
+        return;
+      }
+      window._ultimoCnpjConsultadoCli = digitos;
+
+      if (btn) btn.disabled = true;
+      if (statusEl) {
+        statusEl.textContent = 'Consultando CNPJ na Receita (BrasilAPI / ReceitaWS)...';
+        statusEl.className = 'validation-hint';
+      }
+
+      try {
+        const info = await consultarCnpjComFallback(digitos);
+        if (!info) {
+          if (statusEl) {
+            statusEl.textContent = 'CNPJ não encontrado ou APIs temporariamente indisponíveis. Preencha manualmente.';
+            statusEl.className = 'validation-hint validation-err';
+          }
+          if (forcar) showToast('Não foi possível consultar o CNPJ no momento.');
+          return;
+        }
+
+        const nomeEl = document.getElementById('cli-nome');
+        const cepEl = document.getElementById('cli-cep');
+        const endEl = document.getElementById('cli-endereco');
+        const telEl = document.getElementById('cli-tel');
+        const emailEl = document.getElementById('cli-email');
+        const profEl = document.getElementById('cli-profissao');
+
+        if (nomeEl && info.razaoSocial) {
+          nomeEl.value = info.nomeFantasia && info.nomeFantasia !== info.razaoSocial
+            ? `${info.razaoSocial} (${info.nomeFantasia})`
+            : info.razaoSocial;
+          verificarConflitoCliente();
+        }
+        if (cepEl && info.cep) {
+          cepEl.value = formatCepValue(info.cep);
+        }
+        const endFormatado = formatarEnderecoCompletoEmpresa(info);
+        if (endEl && endFormatado) {
+          endEl.value = endFormatado;
+        }
+        if (telEl && info.telefone && !telEl.value.trim()) {
+          telEl.value = formatTelValue(info.telefone);
+        }
+        if (emailEl && info.email && !emailEl.value.trim()) {
+          emailEl.value = info.email.toLowerCase();
+        }
+        if (profEl && info.cnaePrincipal && !profEl.value.trim()) {
+          profEl.value = info.cnaePrincipal;
+        }
+
+        if (statusEl) {
+          const sit = info.situacao ? ` • Situação: ${info.situacao}` : '';
+          statusEl.textContent = `✓ Empresa localizada via ${info.fonte}${sit}`;
+          statusEl.className = 'validation-hint validation-ok';
+        }
+        showToast(`Dados da empresa preenchidos via ${info.fonte}!`);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    };
+
+    window.consultarCnpjParteContraria = async () => {
+      const inp = document.getElementById('proc-contraria');
+      const statusEl = document.getElementById('proc-contraria-cnpj-status');
+      const btn = document.getElementById('btn-buscar-cnpj-proc');
+      let raw = (inp?.value || '').trim();
+      let digitos = raw.replace(/\D/g, '');
+
+      if (digitos.length !== 14) {
+        const digitado = prompt('Informe o CNPJ (14 dígitos) da empresa Parte Contrária:', digitos);
+        if (!digitado) return;
+        digitos = digitado.replace(/\D/g, '');
+      }
+
+      if (digitos.length !== 14 || !validarCnpjDigitos(digitos)) {
+        if (statusEl) {
+          statusEl.textContent = 'CNPJ inválido. Informe 14 dígitos válidos.';
+          statusEl.className = 'validation-hint validation-err';
+        }
+        showToast('CNPJ inválido para consulta.');
+        return;
+      }
+
+      if (btn) btn.disabled = true;
+      if (statusEl) {
+        statusEl.textContent = 'Consultando CNPJ da parte contrária (BrasilAPI / ReceitaWS)...';
+        statusEl.className = 'validation-hint';
+      }
+
+      try {
+        const info = await consultarCnpjComFallback(digitos);
+        if (!info) {
+          if (statusEl) {
+            statusEl.textContent = 'CNPJ não localizado no momento.';
+            statusEl.className = 'validation-hint validation-err';
+          }
+          showToast('Não foi possível consultar o CNPJ informado.');
+          return;
+        }
+
+        const cnpjFmt = digitos.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
+        const endFmt = formatarEnderecoCompletoEmpresa(info);
+        const labelEmpresa = `${info.razaoSocial} (CNPJ ${cnpjFmt})`;
+
+        if (inp) {
+          inp.value = labelEmpresa;
+          verificarConflitoProcesso();
+        }
+
+        const polo = document.getElementById('proc-polo')?.value;
+        const autorEl = document.getElementById('proc-autor-nome');
+        const reuEl = document.getElementById('proc-reu-nome');
+        if (polo === 'Autor' && reuEl && !reuEl.value.trim()) {
+          reuEl.value = labelEmpresa;
+        } else if (polo === 'Réu' && autorEl && !autorEl.value.trim()) {
+          autorEl.value = labelEmpresa;
+        }
+
+        if (statusEl) {
+          statusEl.textContent = `✓ ${info.fonte}${info.situacao ? ' • ' + info.situacao : ''}${endFmt ? ' • ' + endFmt : ''}`;
+          statusEl.className = 'validation-hint validation-ok';
+        }
+        showToast(`Parte contrária preenchida via ${info.fonte}!`);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    };
 
     async function consultarCepComFallback(cepDigitos) {
       // 1ª tentativa: ViaCEP

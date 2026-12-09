@@ -411,24 +411,29 @@
         <div class="flex items-center justify-between mb-2 flex-wrap gap-1">
           <h2 style="font-size: 1.1rem;">Dashboard Executivo</h2>
           <div class="flex gap-1">
-            <button class="btn-primary btn-sm" onclick="openModal('modal-prazo')">+ Prazo / Audiência</button>
+            <button class="btn-primary btn-sm" onclick="abrirNovoPrazo()">+ Prazo / Audiência</button>
             <button class="btn-secondary btn-sm" onclick="abrirNovoCliente()">+ Cliente</button>
           </div>
         </div>
 
         <!-- Farol de Prazos -->
-        <div class="farol-grid">
-          <div class="farol-card" style="border-left: 4px solid var(--danger);">
+        <div class="farol-grid" style="grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));">
+          <div class="farol-card" style="border-left: 4px solid #991b1b; cursor: pointer;" onclick="abrirAgendaComFiltro('atrasados')">
+            <div class="text-xs font-bold" style="color: var(--danger);">🚨 ATRASADOS</div>
+            <div class="farol-num" style="color: var(--danger);" id="stat-atrasados">0</div>
+            <div class="text-xs text-muted">Vencidos pendentes</div>
+          </div>
+          <div class="farol-card" style="border-left: 4px solid var(--danger); cursor: pointer;" onclick="abrirAgendaComFiltro('hoje')">
             <div class="text-xs font-bold text-muted">VENCEM HOJE</div>
             <div class="farol-num" style="color: var(--danger);" id="stat-hoje">0</div>
             <div class="text-xs text-muted">Atenção imediata</div>
           </div>
-          <div class="farol-card" style="border-left: 4px solid var(--warning);">
+          <div class="farol-card" style="border-left: 4px solid var(--warning); cursor: pointer;" onclick="abrirAgendaComFiltro('semana')">
             <div class="text-xs font-bold text-muted">AMANHÃ</div>
             <div class="farol-num" style="color: var(--warning);" id="stat-amanha">0</div>
             <div class="text-xs text-muted">Preparar revisão</div>
           </div>
-          <div class="farol-card" style="border-left: 4px solid var(--accent);">
+          <div class="farol-card" style="border-left: 4px solid var(--accent); cursor: pointer;" onclick="abrirAgendaComFiltro('semana')">
             <div class="text-xs font-bold text-muted">PRÓXIMOS 7 DIAS</div>
             <div class="farol-num" style="color: var(--accent);" id="stat-semana">0</div>
             <div class="text-xs text-muted">Prazos e audiências</div>
@@ -506,14 +511,57 @@
       <!-- 4. AGENDA DE PRAZOS & AUDIÊNCIAS -->
       <section id="view-agenda" class="view-section hidden">
         <div class="flex items-center justify-between mb-2 flex-wrap gap-1">
-          <h2 style="font-size: 1.1rem;">Prazos, Tarefas & Audiências</h2>
-          <button class="btn-primary btn-sm" onclick="openModal('modal-prazo')">+ Novo Lançamento</button>
+          <div>
+            <h2 style="font-size: 1.1rem;">Agenda Jurídica • Prazos, Audiências & Diligências</h2>
+            <p class="text-xs text-muted">Controle operacional diário e semanal por advogado, com alertas de vencimento e envio rápido via WhatsApp.</p>
+          </div>
+          <div class="flex gap-1 flex-wrap">
+            <button class="btn-whatsapp btn-sm" onclick="enviarResumoPautaWhatsApp()">📲 Enviar Pauta Filtrada</button>
+            <button class="btn-primary btn-sm" onclick="abrirNovoPrazo()">+ Novo Lançamento</button>
+          </div>
         </div>
-        <div class="flex gap-1 mb-2 flex-wrap">
-          <button class="btn-secondary btn-sm" onclick="filtrarAgenda('todos')">Todos</button>
-          <button class="btn-secondary btn-sm" onclick="filtrarAgenda('Pendente')">Pendentes</button>
-          <button class="btn-secondary btn-sm" onclick="filtrarAgenda('Concluído')">Concluídos</button>
+
+        <!-- Visão Temporal (Diária / Semanal / Atrasados) -->
+        <div class="flex gap-1 mb-2 flex-wrap" id="agenda-tabs-periodo">
+          <button class="btn-secondary btn-sm" data-periodo="todos" onclick="filtrarPeriodoAgenda('todos')">📋 Todos os Períodos</button>
+          <button class="btn-secondary btn-sm" data-periodo="atrasados" onclick="filtrarPeriodoAgenda('atrasados')">🚨 Atrasados (<span id="badge-qtd-atrasados">0</span>)</button>
+          <button class="btn-secondary btn-sm" data-periodo="hoje" onclick="filtrarPeriodoAgenda('hoje')">📅 Hoje (<span id="badge-qtd-hoje">0</span>)</button>
+          <button class="btn-secondary btn-sm" data-periodo="semana" onclick="filtrarPeriodoAgenda('semana')">🗓️ Próximos 7 Dias (<span id="badge-qtd-semana">0</span>)</button>
         </div>
+
+        <!-- Filtros Operacionais Combinados -->
+        <div class="card mb-2" style="padding: 10px;">
+          <div class="grid-3">
+            <div>
+              <label>Filtrar por Advogado</label>
+              <select id="filtro-agenda-advogado" onchange="renderAgenda()">
+                <option value="todos">Todos os Advogados</option>
+              </select>
+            </div>
+            <div>
+              <label>Tipo de Ato</label>
+              <select id="filtro-agenda-tipo" onchange="renderAgenda()">
+                <option value="todos">Todos os Tipos</option>
+                <option value="Prazo Fatal">🚨 Prazo Fatal</option>
+                <option value="Diligência">📌 Diligência</option>
+                <option value="Audiência">⚖️ Audiência</option>
+                <option value="Compromisso">📅 Compromisso</option>
+              </select>
+            </div>
+            <div>
+              <label>Status</label>
+              <select id="filtro-agenda-status" onchange="renderAgenda()">
+                <option value="Pendente" selected>⏳ Pendentes</option>
+                <option value="Concluído">✅ Concluídos</option>
+                <option value="todos">Todos</option>
+              </select>
+            </div>
+          </div>
+          <div class="mt-1">
+            <input type="text" id="busca-agenda" placeholder="Buscar por título, número CNJ, cliente ou local..." oninput="renderAgenda()" />
+          </div>
+        </div>
+
         <div id="lista-agenda" class="flex" style="flex-direction: column; gap: 10px;"></div>
       </section>
 
@@ -1174,7 +1222,7 @@
   <div id="modal-prazo" class="modal-backdrop hidden">
     <div class="modal-card">
       <div class="flex justify-between items-center mb-2">
-        <h3>Novo Prazo, Tarefa ou Audiência</h3>
+        <h3 id="modal-prazo-titulo">Novo Prazo, Diligência, Audiência ou Compromisso</h3>
         <button class="btn-secondary btn-sm" onclick="closeModal('modal-prazo')">✕</button>
       </div>
 
@@ -1219,28 +1267,29 @@
       </div>
 
       <form id="form-prazo">
+        <input type="hidden" id="prz-edit-id" />
         <div class="grid-2">
           <div>
-            <label>Tipo</label>
+            <label>Tipo de Ato *</label>
             <select id="prz-tipo">
               <option value="Prazo Fatal">🚨 Prazo Fatal</option>
-              <option value="Prazo Interno">📌 Prazo Interno</option>
+              <option value="Diligência">📌 Diligência</option>
               <option value="Audiência">⚖️ Audiência</option>
-              <option value="Tarefa">✅ Tarefa</option>
+              <option value="Compromisso">📅 Compromisso</option>
             </select>
           </div>
           <div>
             <label>Processo Relacionado</label>
-            <select id="prz-processo"></select>
+            <select id="prz-processo" onchange="aoSelecionarProcessoPrazo()"></select>
           </div>
         </div>
         <div class="mt-1">
           <label>Título / Descrição *</label>
-          <input type="text" id="prz-titulo" placeholder="Ex: Protocolar Contestação / Audiência de Conciliação" required />
+          <input type="text" id="prz-titulo" placeholder="Ex: Protocolar Contestação / Audiência de Conciliação / Despacho com Juiz" required />
         </div>
         <div class="grid-3 mt-1">
           <div>
-            <label>Data *</label>
+            <label>Data de Vencimento / Ato *</label>
             <input type="date" id="prz-data" required />
           </div>
           <div>
@@ -1250,25 +1299,35 @@
           <div>
             <label>Modalidade</label>
             <select id="prz-modalidade">
+              <option value="Interno / Protocolo">Interno / Protocolo</option>
               <option value="Presencial">Presencial</option>
-              <option value="Virtual">Virtual (Link)</option>
-              <option value="Interno">Interno / Protocolo</option>
+              <option value="Virtual (Link)">Virtual (Link)</option>
             </select>
           </div>
         </div>
         <div class="grid-2 mt-1">
           <div>
-            <label>Local do Fórum ou Link da Sala Virtual</label>
-            <input type="text" id="prz-local" placeholder="Sala 02 ou https://zoom.us/..." />
+            <label>Advogado Responsável</label>
+            <select id="prz-advogado" onchange="aoSelecionarAdvogadoPrazo()"></select>
           </div>
           <div>
-            <label>Responsável</label>
-            <input type="text" id="prz-responsavel" placeholder="Nome do advogado/estagiário" />
+            <label>Executor / Responsável Complementar</label>
+            <input type="text" id="prz-responsavel" placeholder="Nome do advogado ou estagiário executor" />
+          </div>
+        </div>
+        <div class="grid-2 mt-1">
+          <div>
+            <label>Local do Fórum ou Link da Sala Virtual</label>
+            <input type="text" id="prz-local" placeholder="Sala 02, 2ª Vara Cível ou https://..." />
+          </div>
+          <div>
+            <label>Observações / Providências Internas</label>
+            <input type="text" id="prz-obs" placeholder="Ex: Levar documentos originais, guia recolhida..." />
           </div>
         </div>
         <div class="flex justify-between mt-3">
           <button type="button" class="btn-secondary" onclick="closeModal('modal-prazo')">Cancelar</button>
-          <button type="submit" class="btn-primary">Salvar na Agenda</button>
+          <button type="submit" class="btn-primary" id="btn-salvar-prazo">Salvar na Agenda</button>
         </div>
       </form>
     </div>
@@ -1522,7 +1581,8 @@
       prazos: [],
       financeiro: [],
       logsCache: [],
-      filtroAgenda: 'todos',
+      filtroAgenda: 'Pendente',
+      filtroPeriodoAgenda: 'todos',
       ordemAnexos: 'desc'
     };
 
@@ -3037,6 +3097,20 @@
       const processosAtivos = state.processos.filter(p => p.ativo !== false);
       const optsProcessos = '<option value="">Sem vínculo específico</option>' + processosAtivos.map(p => `<option value="${p.id}">${p.numeroCnj} - ${p.clienteNome}</option>`).join('');
       document.getElementById('prz-processo').innerHTML = optsProcessos;
+
+      const selPrzAdv = document.getElementById('prz-advogado');
+      if (selPrzAdv) {
+        const atualPrzAdv = selPrzAdv.value;
+        selPrzAdv.innerHTML = '<option value="">Selecione o advogado responsável...</option>' + advogadosAtivos.map(a => `<option value="${a.id}">${a.nome} • ${formatOabLabel(a)}</option>`).join('');
+        if (atualPrzAdv) selPrzAdv.value = atualPrzAdv;
+      }
+
+      const selFiltroAdv = document.getElementById('filtro-agenda-advogado');
+      if (selFiltroAdv) {
+        const atualFiltro = selFiltroAdv.value || 'todos';
+        selFiltroAdv.innerHTML = '<option value="todos">Todos os Advogados</option>' + advogadosAtivos.map(a => `<option value="${a.id}">${a.nome} • ${formatOabLabel(a)}</option>`).join('');
+        selFiltroAdv.value = atualFiltro;
+      }
     }
 
     // DASHBOARD
@@ -3046,18 +3120,21 @@
       const amanha = new Date(hoje); amanha.setDate(hoje.getDate() + 1);
       const seteDias = new Date(hoje); seteDias.setDate(hoje.getDate() + 7);
 
-      let cHoje = 0, cAmanha = 0, cSemana = 0;
+      let cAtrasados = 0, cHoje = 0, cAmanha = 0, cSemana = 0;
       const pendentes = state.prazos.filter(p => p.status !== 'Concluído');
 
       pendentes.forEach(p => {
         if (!p.dataVencimento) return;
         const [y, m, d] = p.dataVencimento.split('-').map(Number);
         const dt = new Date(y, m - 1, d);
+        if (dt < hoje) cAtrasados++;
         if (dt.getTime() === hoje.getTime()) cHoje++;
         if (dt.getTime() === amanha.getTime()) cAmanha++;
         if (dt >= hoje && dt <= seteDias) cSemana++;
       });
 
+      const elAtrasados = document.getElementById('stat-atrasados');
+      if (elAtrasados) elAtrasados.textContent = cAtrasados;
       document.getElementById('stat-hoje').textContent = cHoje;
       document.getElementById('stat-amanha').textContent = cAmanha;
       document.getElementById('stat-semana').textContent = cSemana;
@@ -3075,16 +3152,23 @@
         return;
       }
 
-      pautaEl.innerHTML = pendentes.slice(0, 5).map(p => `
+      pautaEl.innerHTML = pendentes.slice(0, 6).map(p => {
+        const urg = classificarUrgenciaPrazo(p);
+        return `
         <div class="flex justify-between items-center gap-2 flex-wrap" style="padding: 8px 0; border-bottom: 1px solid var(--border);">
           <div>
+            <span class="badge ${urg.badgeClass}">${urg.label}</span>
             <span class="badge ${p.tipo === 'Prazo Fatal' ? 'badge-danger' : 'badge-info'}">${p.tipo}</span>
             <strong class="text-sm"> ${p.titulo}</strong>
-            <div class="text-xs text-muted">${formatDateBR(p.dataVencimento)} ${p.hora ? 'às ' + p.hora : ''} • ${p.numeroCnj || 'Geral'}</div>
+            <div class="text-xs text-muted">${formatDateBR(p.dataVencimento)} ${p.hora ? 'às ' + p.hora : ''} • ${p.numeroCnj || 'Geral'} ${p.advogadoNome ? '• ⚖️ ' + p.advogadoNome : ''}</div>
           </div>
-          <button class="btn-secondary btn-sm" onclick="concluirPrazo('${p.id}')">✓ Concluir</button>
+          <div class="flex gap-1">
+            <button class="btn-whatsapp btn-sm" onclick="enviarAvisoAdvogadoWhatsApp('${p.id}')" title="Enviar para Advogado">⚖️ Zap</button>
+            <button class="btn-secondary btn-sm" onclick="concluirPrazo('${p.id}')">✓ Concluir</button>
+          </div>
         </div>
-      `).join('');
+      `;
+      }).join('');
     }
 
     // CONFIGURAÇÕES: ADVOGADOS PARA PROCESSOS JUDICIAIS
@@ -4202,6 +4286,7 @@
               <button class="btn-secondary btn-sm" onclick="editarProcesso('${p.id}')">✏️ Editar</button>
               <button class="btn-danger btn-sm" onclick="excluirProcesso('${p.id}')">🗑️ Excluir</button>
               <button class="btn-primary btn-sm" onclick="abrirAndamentos('${p.id}')">🕒 Movimentações (${(p.andamentos || []).length})</button>
+              <button class="btn-secondary btn-sm" onclick="abrirNovoPrazo('${p.id}')">⏰ + Prazo/Audiência</button>
               <button class="btn-secondary btn-sm" onclick="abrirAnexosProcesso('${p.id}')">📎 Arquivos/Mídia (${qtdAnexos})</button>
               ${p.linkTribunal ? `<a href="${p.linkTribunal}" target="_blank" style="text-decoration:none;"><button type="button" class="btn-secondary btn-sm">🌐 Abrir Tribunal</button></a>` : ''}
             </div>
@@ -4211,46 +4296,196 @@
     };
 
     // AGENDA DE PRAZOS E AUDIÊNCIAS
+    function normalizarTipoAto(tipo) {
+      if (tipo === 'Prazo Interno') return 'Diligência';
+      if (tipo === 'Tarefa') return 'Compromisso';
+      return tipo || 'Compromisso';
+    }
+
+    function classificarUrgenciaPrazo(p) {
+      if (p.status === 'Concluído') {
+        return { chave: 'concluido', label: 'CONCLUÍDO', badgeClass: 'badge-success', diffDias: 999 };
+      }
+      if (!p.dataVencimento) {
+        return { chave: 'sem_data', label: 'SEM DATA', badgeClass: 'badge-info', diffDias: 999 };
+      }
+      const hoje = new Date();
+      hoje.setHours(0, 0, 0, 0);
+      const [y, m, d] = p.dataVencimento.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      const diffDias = Math.round((dt.getTime() - hoje.getTime()) / 86400000);
+
+      if (diffDias < 0) {
+        const atraso = Math.abs(diffDias);
+        return {
+          chave: 'atrasado',
+          label: `ATRASADO (${atraso}d)`,
+          badgeClass: 'badge-danger',
+          diffDias
+        };
+      }
+      if (diffDias === 0) {
+        return { chave: 'hoje', label: 'VENCE HOJE', badgeClass: 'badge-danger', diffDias: 0 };
+      }
+      if (diffDias === 1) {
+        return { chave: 'amanha', label: 'AMANHÃ', badgeClass: 'badge-warning', diffDias: 1 };
+      }
+      if (diffDias <= 7) {
+        return { chave: 'semana', label: `EM ${diffDias} DIAS`, badgeClass: 'badge-info', diffDias };
+      }
+      return { chave: 'futuro', label: `EM ${diffDias} DIAS`, badgeClass: 'badge-info', diffDias };
+    }
+
+    window.abrirAgendaComFiltro = (periodo) => {
+      switchView('agenda');
+      const statusSel = document.getElementById('filtro-agenda-status');
+      if (statusSel) statusSel.value = 'Pendente';
+      filtrarPeriodoAgenda(periodo);
+    };
+
+    window.filtrarPeriodoAgenda = (periodo) => {
+      state.filtroPeriodoAgenda = periodo || 'todos';
+      document.querySelectorAll('#agenda-tabs-periodo button').forEach(btn => {
+        const ativo = btn.dataset.periodo === state.filtroPeriodoAgenda;
+        btn.classList.toggle('btn-primary', ativo);
+        btn.classList.toggle('btn-secondary', !ativo);
+      });
+      renderAgenda();
+    };
+
+    window.aoSelecionarProcessoPrazo = () => {
+      const procId = document.getElementById('prz-processo')?.value || '';
+      if (!procId) return;
+      const proc = state.processos.find(p => p.id === procId);
+      if (!proc) return;
+      const selAdv = document.getElementById('prz-advogado');
+      const respInput = document.getElementById('prz-responsavel');
+      if (selAdv && proc.advogadoId && Array.from(selAdv.options).some(o => o.value === proc.advogadoId)) {
+        selAdv.value = proc.advogadoId;
+      }
+      if (respInput && !respInput.value.trim() && proc.advogadoNome) {
+        respInput.value = proc.advogadoNome;
+      }
+    };
+
+    window.aoSelecionarAdvogadoPrazo = () => {
+      const advId = document.getElementById('prz-advogado')?.value || '';
+      const adv = state.advogados.find(a => a.id === advId);
+      const respInput = document.getElementById('prz-responsavel');
+      if (adv && respInput) {
+        respInput.value = adv.nome;
+      }
+    };
+
+    window.abrirNovoPrazo = (processoIdPreselecionado = '') => {
+      openModal('modal-prazo');
+      document.getElementById('form-prazo').reset();
+      document.getElementById('prz-edit-id').value = '';
+      document.getElementById('prz-tipo').value = 'Prazo Fatal';
+      document.getElementById('prz-modalidade').value = 'Interno / Protocolo';
+      document.getElementById('modal-prazo-titulo').textContent = 'Novo Prazo, Diligência, Audiência ou Compromisso';
+      document.getElementById('btn-salvar-prazo').textContent = 'Salvar na Agenda';
+      const resumoCalc = document.getElementById('calc-prazo-resumo');
+      if (resumoCalc) resumoCalc.textContent = 'Informe data base e dias para calcular o vencimento. Confira feriados locais e regras do rito.';
+      const statusDje = document.getElementById('dje-triagem-status');
+      if (statusDje) statusDje.textContent = 'Extrai CNJ, tipo de ato, prazo sugerido e resumo para conferência humana.';
+
+      if (processoIdPreselecionado) {
+        const selProc = document.getElementById('prz-processo');
+        if (selProc && Array.from(selProc.options).some(o => o.value === processoIdPreselecionado)) {
+          selProc.value = processoIdPreselecionado;
+          aoSelecionarProcessoPrazo();
+        }
+      }
+    };
+
+    window.editarPrazo = (id) => {
+      const p = state.prazos.find(x => x.id === id);
+      if (!p) return;
+      openModal('modal-prazo');
+      document.getElementById('prz-edit-id').value = p.id;
+      document.getElementById('prz-tipo').value = normalizarTipoAto(p.tipo);
+      const selProc = document.getElementById('prz-processo');
+      if (selProc && p.processoId && Array.from(selProc.options).some(o => o.value === p.processoId)) {
+        selProc.value = p.processoId;
+      } else if (selProc) {
+        selProc.value = '';
+      }
+      document.getElementById('prz-titulo').value = p.titulo || '';
+      document.getElementById('prz-data').value = p.dataVencimento || '';
+      document.getElementById('prz-hora').value = p.hora || '';
+      document.getElementById('prz-modalidade').value = p.modalidade || 'Interno / Protocolo';
+      const selAdv = document.getElementById('prz-advogado');
+      if (selAdv) {
+        selAdv.value = (p.advogadoId && Array.from(selAdv.options).some(o => o.value === p.advogadoId)) ? p.advogadoId : '';
+      }
+      document.getElementById('prz-responsavel').value = p.responsavel || '';
+      document.getElementById('prz-local').value = p.localOuLink || '';
+      document.getElementById('prz-obs').value = p.observacoes || '';
+      document.getElementById('modal-prazo-titulo').textContent = 'Editar Compromisso / Prazo';
+      document.getElementById('btn-salvar-prazo').textContent = 'Salvar Alterações';
+    };
+
     document.getElementById('form-prazo').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const editId = document.getElementById('prz-edit-id')?.value || '';
       const procId = document.getElementById('prz-processo').value;
       const proc = state.processos.find(p => p.id === procId);
+      const advId = document.getElementById('prz-advogado')?.value || proc?.advogadoId || '';
+      const adv = state.advogados.find(a => a.id === advId);
+
+      const advogadoNome = adv ? adv.nome : (proc?.advogadoNome || '');
+      const advogadoOab = adv ? formatOabLabel(adv) : (proc?.advogadoOab || '');
+      const responsavelTxt = document.getElementById('prz-responsavel').value.trim() || advogadoNome || state.perfil.nome;
+
       const payload = {
         tipo: document.getElementById('prz-tipo').value,
         processoId: procId,
         numeroCnj: proc ? proc.numeroCnj : '',
         clienteId: proc ? proc.clienteId : '',
         clienteNome: proc ? proc.clienteNome : '',
+        advogadoId: advId,
+        advogadoNome,
+        advogadoOab,
         titulo: document.getElementById('prz-titulo').value.trim(),
         dataVencimento: document.getElementById('prz-data').value,
         hora: document.getElementById('prz-hora').value,
         modalidade: document.getElementById('prz-modalidade').value,
         localOuLink: document.getElementById('prz-local').value.trim(),
-        responsavel: document.getElementById('prz-responsavel').value.trim() || (proc?.advogadoNome || state.perfil.nome),
-        status: 'Pendente',
-        criadoEm: serverTimestamp()
+        observacoes: (document.getElementById('prz-obs')?.value || '').trim(),
+        responsavel: responsavelTxt
       };
 
       try {
-        const ref = await gravarNoFirestore(
-          () => addDoc(collection(db, 'prazos_audiencias'), payload),
-          'Falha ao gravar compromisso na agenda no Firebase.'
-        );
-        await registrarLog('Agendamento', 'Prazo/Agenda', `${payload.tipo}: ${payload.titulo} (${formatDateBR(payload.dataVencimento)})`, ref.id);
+        if (editId) {
+          await gravarNoFirestore(
+            () => updateDoc(doc(db, 'prazos_audiencias', editId), { ...payload, atualizadoEm: serverTimestamp() }),
+            'Falha ao atualizar compromisso na agenda no Firebase.'
+          );
+          await registrarLog('Edição', 'Prazo/Agenda', `${payload.tipo}: ${payload.titulo} (${formatDateBR(payload.dataVencimento)})`, editId);
+          showToast('Compromisso atualizado na agenda!');
+        } else {
+          const ref = await gravarNoFirestore(
+            () => addDoc(collection(db, 'prazos_audiencias'), { ...payload, status: 'Pendente', criadoEm: serverTimestamp() }),
+            'Falha ao gravar compromisso na agenda no Firebase.'
+          );
+          await registrarLog('Agendamento', 'Prazo/Agenda', `${payload.tipo}: ${payload.titulo} (${formatDateBR(payload.dataVencimento)})`, ref.id);
+          showToast('Compromisso gravado no Firebase!');
+        }
         e.target.reset();
+        document.getElementById('prz-edit-id').value = '';
         const resumoCalc = document.getElementById('calc-prazo-resumo');
         if (resumoCalc) resumoCalc.textContent = 'Informe data base e dias para calcular o vencimento. Confira feriados locais e regras do rito.';
         const statusDje = document.getElementById('dje-triagem-status');
         if (statusDje) statusDje.textContent = 'Extrai CNJ, tipo de ato, prazo sugerido e resumo para conferência humana.';
         closeModal('modal-prazo');
-        showToast('Compromisso gravado no Firebase!');
       } catch (_) {}
     });
 
     window.concluirPrazo = async (id) => {
       try {
         await gravarNoFirestore(
-          () => updateDoc(doc(db, 'prazos_audiencias', id), { status: 'Concluído' }),
+          () => updateDoc(doc(db, 'prazos_audiencias', id), { status: 'Concluído', concluidoEm: serverTimestamp() }),
           'Falha ao concluir prazo no Firebase.'
         );
         await registrarLog('Conclusão', 'Prazo/Agenda', id, id);
@@ -4258,47 +4493,198 @@
       } catch (_) {}
     };
 
+    window.reabrirPrazo = async (id) => {
+      try {
+        await gravarNoFirestore(
+          () => updateDoc(doc(db, 'prazos_audiencias', id), { status: 'Pendente' }),
+          'Falha ao reabrir prazo no Firebase.'
+        );
+        await registrarLog('Reabertura', 'Prazo/Agenda', id, id);
+        showToast('Item reaberto como Pendente.');
+      } catch (_) {}
+    };
+
+    window.excluirPrazo = async (id) => {
+      const p = state.prazos.find(x => x.id === id);
+      if (!p) return;
+      if (!confirm(`Deseja excluir o lançamento "${p.titulo}" da agenda?`)) return;
+      try {
+        await gravarNoFirestore(
+          () => deleteDoc(doc(db, 'prazos_audiencias', id)),
+          'Falha ao excluir item da agenda no Firebase.'
+        );
+        await registrarLog('Exclusão', 'Prazo/Agenda', `${p.tipo}: ${p.titulo}`, id);
+        showToast('Lançamento removido da agenda.');
+      } catch (_) {}
+    };
+
     window.filtrarAgenda = (status) => {
       state.filtroAgenda = status;
+      const sel = document.getElementById('filtro-agenda-status');
+      if (sel) sel.value = status;
       renderAgenda();
     };
 
     window.enviarAvisoWhatsApp = (prazoId) => {
       const p = state.prazos.find(x => x.id === prazoId);
       if (!p) return;
+      const proc = state.processos.find(pr => pr.id === p.processoId);
+      if (proc?.sigiloJustica === 'segredo') {
+        const ok = confirm('ATENÇÃO (LGPD / SEGREDO DE JUSTIÇA): Este processo tramita em sigilo. Confirma o envio do aviso ao cliente?');
+        if (!ok) return;
+      }
       const cli = state.clientes.find(c => c.id === p.clienteId);
       const zap = (cli?.telefone || '').replace(/\D/g, '');
       const msg = encodeURIComponent(
-        `Olá, ${p.clienteNome || 'cliente'}! Passando para lembrar do seu compromisso jurídico:\n` +
+        `Olá, ${p.clienteNome || 'cliente'}! Passando para informar sobre o andamento/compromisso do seu processo:\n` +
         `📌 *${p.titulo}*\n` +
-        `📅 Data: *${formatDateBR(p.dataVencimento)}* ${p.hora ? 'às *' + p.hora + '*' : ''}\n` +
-        `📍 Modalidade/Local: ${p.modalidade} ${p.localOuLink ? '(' + p.localOuLink + ')' : ''}\n` +
+        `📅 Data: *${formatDateBR(p.dataVencimento)}*${p.hora ? ' às *' + p.hora + '*' : ''}\n` +
+        `📍 Modalidade/Local: ${p.modalidade}${p.localOuLink ? ' (' + p.localOuLink + ')' : ''}\n` +
+        `${p.numeroCnj ? '⚖️ Processo: ' + p.numeroCnj + '\n' : ''}` +
         `Qualquer dúvida, nossa equipe está à disposição!`
       );
       window.open(`https://wa.me/${zap ? '55' + zap : ''}?text=${msg}`, '_blank');
     };
 
+    window.enviarAvisoAdvogadoWhatsApp = (prazoId) => {
+      const p = state.prazos.find(x => x.id === prazoId);
+      if (!p) return;
+      const proc = state.processos.find(pr => pr.id === p.processoId);
+      const adv = state.advogados.find(a => a.id === (p.advogadoId || proc?.advogadoId));
+      const zap = (adv?.telefone || '').replace(/\D/g, '');
+      const urg = classificarUrgenciaPrazo(p);
+      const msg = encodeURIComponent(
+        `*PAUTA JURÍDICA • MAAF JURÍDICO*\n` +
+        `🚨 Urgência: *${urg.label}*\n` +
+        `📂 Ato: *${normalizarTipoAto(p.tipo)}* — ${p.titulo}\n` +
+        `📅 Vencimento/Data: *${formatDateBR(p.dataVencimento)}*${p.hora ? ' às *' + p.hora + '*' : ''}\n` +
+        `⚖️ Processo: ${p.numeroCnj || 'Geral'}\n` +
+        `👤 Cliente: ${p.clienteNome || '-'}\n` +
+        `📍 Modalidade/Local: ${p.modalidade}${p.localOuLink ? ' • ' + p.localOuLink : ''}\n` +
+        `${p.observacoes ? '📝 Obs.: ' + p.observacoes + '\n' : ''}` +
+        `${proc?.linkTribunal ? '🔗 Tribunal: ' + proc.linkTribunal : ''}`
+      );
+      window.open(`https://wa.me/${zap ? '55' + zap : ''}?text=${msg}`, '_blank');
+    };
+
+    function obterItensAgendaFiltrados() {
+      const statusFiltro = document.getElementById('filtro-agenda-status')?.value || state.filtroAgenda || 'Pendente';
+      const advFiltro = document.getElementById('filtro-agenda-advogado')?.value || 'todos';
+      const tipoFiltro = document.getElementById('filtro-agenda-tipo')?.value || 'todos';
+      const termo = (document.getElementById('busca-agenda')?.value || '').toLowerCase().trim();
+      const periodo = state.filtroPeriodoAgenda || 'todos';
+
+      return state.prazos.filter(p => {
+        if (statusFiltro !== 'todos' && p.status !== statusFiltro) return false;
+        if (advFiltro !== 'todos' && (p.advogadoId || '') !== advFiltro) return false;
+        const tipoNorm = normalizarTipoAto(p.tipo);
+        if (tipoFiltro !== 'todos' && tipoNorm !== tipoFiltro) return false;
+
+        if (periodo !== 'todos') {
+          const urg = classificarUrgenciaPrazo(p);
+          if (periodo === 'atrasados' && urg.chave !== 'atrasado') return false;
+          if (periodo === 'hoje' && urg.chave !== 'hoje') return false;
+          if (periodo === 'semana' && !['hoje', 'amanha', 'semana'].includes(urg.chave)) return false;
+        }
+
+        if (termo) {
+          const alvo = `${p.titulo || ''} ${p.numeroCnj || ''} ${p.clienteNome || ''} ${p.advogadoNome || ''} ${p.responsavel || ''} ${p.localOuLink || ''}`.toLowerCase();
+          if (!alvo.includes(termo)) return false;
+        }
+        return true;
+      });
+    }
+
+    window.enviarResumoPautaWhatsApp = () => {
+      const itens = obterItensAgendaFiltrados();
+      if (!itens.length) {
+        showToast('Nenhum compromisso encontrado nos filtros atuais para enviar.');
+        return;
+      }
+      const advId = document.getElementById('filtro-agenda-advogado')?.value || 'todos';
+      const adv = advId !== 'todos' ? state.advogados.find(a => a.id === advId) : null;
+      const zap = (adv?.telefone || '').replace(/\D/g, '');
+
+      const linhas = itens.slice(0, 15).map((p, idx) => {
+        const urg = classificarUrgenciaPrazo(p);
+        return (
+          `${idx + 1}. *[${urg.label}] ${normalizarTipoAto(p.tipo)}* — ${p.titulo}\n` +
+          `   📅 ${formatDateBR(p.dataVencimento)}${p.hora ? ' às ' + p.hora : ''} | CNJ: ${p.numeroCnj || 'Geral'}${p.clienteNome ? ' | Cliente: ' + p.clienteNome : ''}`
+        );
+      });
+
+      const cabecalho = adv
+        ? `*RESUMO DE PAUTA • ${adv.nome} (${formatOabLabel(adv)})*`
+        : `*RESUMO OPERACIONAL DE PAUTA • MAAF JURÍDICO*`;
+
+      const msg = encodeURIComponent(
+        `${cabecalho}\nTotal exibido: ${itens.length} item(ns)\n\n` +
+        linhas.join('\n\n') +
+        (itens.length > 15 ? `\n\n... e mais ${itens.length - 15} compromisso(s) no sistema.` : '')
+      );
+      window.open(`https://wa.me/${zap ? '55' + zap : ''}?text=${msg}`, '_blank');
+    };
+
     window.renderAgenda = () => {
-      const list = state.prazos.filter(p => state.filtroAgenda === 'todos' || p.status === state.filtroAgenda);
-      document.getElementById('lista-agenda').innerHTML = list.map(p => `
-        <div class="card">
+      // Atualizar contadores dos botões de período com base nos pendentes
+      const pendentes = state.prazos.filter(p => p.status !== 'Concluído');
+      let qAtrasados = 0, qHoje = 0, qSemana = 0;
+      pendentes.forEach(p => {
+        const urg = classificarUrgenciaPrazo(p);
+        if (urg.chave === 'atrasado') qAtrasados++;
+        if (urg.chave === 'hoje') qHoje++;
+        if (['hoje', 'amanha', 'semana'].includes(urg.chave)) qSemana++;
+      });
+      const bAtr = document.getElementById('badge-qtd-atrasados');
+      const bHoj = document.getElementById('badge-qtd-hoje');
+      const bSem = document.getElementById('badge-qtd-semana');
+      if (bAtr) bAtr.textContent = qAtrasados;
+      if (bHoj) bHoj.textContent = qHoje;
+      if (bSem) bSem.textContent = qSemana;
+
+      const list = obterItensAgendaFiltrados();
+      document.getElementById('lista-agenda').innerHTML = list.map(p => {
+        const urg = classificarUrgenciaPrazo(p);
+        const tipoNorm = normalizarTipoAto(p.tipo);
+        const proc = state.processos.find(pr => pr.id === p.processoId);
+        const tipoBadgeClass =
+          tipoNorm === 'Prazo Fatal' ? 'badge-danger' :
+          tipoNorm === 'Audiência' ? 'badge-warning' : 'badge-info';
+
+        return `
+        <div class="card" style="${urg.chave === 'atrasado' ? 'border-left: 4px solid var(--danger);' : urg.chave === 'hoje' ? 'border-left: 4px solid var(--warning);' : ''}">
           <div class="flex justify-between items-center flex-wrap gap-1">
             <div>
-              <span class="badge ${p.tipo === 'Prazo Fatal' ? 'badge-danger' : 'badge-warning'}">${p.tipo}</span>
+              <span class="badge ${urg.badgeClass}">${urg.label}</span>
+              <span class="badge ${tipoBadgeClass}">${tipoNorm}</span>
               <span class="badge ${p.status === 'Concluído' ? 'badge-success' : 'badge-info'}">${p.status}</span>
               <strong> ${p.titulo}</strong>
             </div>
-            <span class="text-xs font-bold">${formatDateBR(p.dataVencimento)} ${p.hora || ''}</span>
+            <span class="text-xs font-bold">📅 ${formatDateBR(p.dataVencimento)} ${p.hora ? 'às ' + p.hora : ''}</span>
           </div>
           <div class="text-xs text-muted mt-1">
-            Processo: ${p.numeroCnj || 'Geral'} • Resp.: ${p.responsavel} ${p.localOuLink ? '• Local/Link: ' + p.localOuLink : ''}
+            <strong>Processo:</strong> ${p.numeroCnj || 'Geral'} ${p.clienteNome ? '• <strong>Cliente:</strong> ' + p.clienteNome : ''}
           </div>
+          <div class="text-xs text-muted mt-1">
+            <strong>⚖️ Advogado:</strong> ${p.advogadoNome || p.responsavel || 'Não informado'} ${p.advogadoOab ? '(' + p.advogadoOab + ')' : ''}
+            ${p.responsavel && p.advogadoNome && p.responsavel !== p.advogadoNome ? ' • <strong>Executor:</strong> ' + p.responsavel : ''}
+            ${p.modalidade ? ' • <strong>Modalidade:</strong> ' + p.modalidade : ''}
+            ${p.localOuLink ? ' • <strong>Local/Link:</strong> ' + p.localOuLink : ''}
+          </div>
+          ${p.observacoes ? `<div class="text-xs mt-1"><strong>📝 Obs.:</strong> ${p.observacoes}</div>` : ''}
           <div class="flex gap-1 mt-2 flex-wrap">
-            ${p.status !== 'Concluído' ? `<button class="btn-primary btn-sm" onclick="concluirPrazo('${p.id}')">✓ Concluir</button>` : ''}
-            <button class="btn-whatsapp btn-sm" onclick="enviarAvisoWhatsApp('${p.id}')">📲 Avisar Cliente</button>
+            ${p.status !== 'Concluído'
+              ? `<button class="btn-primary btn-sm" onclick="concluirPrazo('${p.id}')">✓ Concluir</button>`
+              : `<button class="btn-secondary btn-sm" onclick="reabrirPrazo('${p.id}')">↩️ Reabrir</button>`}
+            <button class="btn-secondary btn-sm" onclick="editarPrazo('${p.id}')">✏️ Editar</button>
+            <button class="btn-whatsapp btn-sm" onclick="enviarAvisoAdvogadoWhatsApp('${p.id}')">⚖️ Zap Advogado</button>
+            <button class="btn-whatsapp btn-sm" onclick="enviarAvisoWhatsApp('${p.id}')">📲 Zap Cliente</button>
+            ${proc?.linkTribunal ? `<a href="${proc.linkTribunal}" target="_blank" style="text-decoration:none;"><button type="button" class="btn-secondary btn-sm">🌐 Tribunal</button></a>` : ''}
+            <button class="btn-danger btn-sm" onclick="excluirPrazo('${p.id}')">🗑️ Excluir</button>
           </div>
         </div>
-      `).join('') || '<p class="text-sm text-muted">Nenhum item nesta visualização.</p>';
+      `;
+      }).join('') || '<p class="text-sm text-muted">Nenhum compromisso ou prazo encontrado nesta visualização.</p>';
     };
 
     // FINANCEIRO & ALVARÁS
